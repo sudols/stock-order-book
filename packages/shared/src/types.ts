@@ -67,10 +67,19 @@ export interface MarketParams {
   isHalted?: boolean;
 }
 
-export const SUPPORTED_SYMBOLS = ['TCS', 'INFY', 'RELIANCE', 'HDFCBANK'] as const;
+export const SUPPORTED_SYMBOLS = ['TSLA', 'TCS', 'INFY', 'RELIANCE', 'HDFCBANK'] as const;
 export type SupportedSymbol = (typeof SUPPORTED_SYMBOLS)[number];
 
 export const DEFAULT_MARKET_PARAMS: Record<SupportedSymbol, MarketParams> = {
+  TSLA: {
+    symbol: 'TSLA',
+    companyName: 'Tesla Inc',
+    tickSize: 0.01,
+    lotSize: 1,
+    basePrice: 197.0,
+    circuitLimitPct: 20.0,
+    isHalted: false,
+  },
   TCS: {
     symbol: 'TCS',
     companyName: 'Tata Consultancy Services Ltd',

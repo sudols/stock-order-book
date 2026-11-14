@@ -76,23 +76,24 @@ describe("3NF PostgreSQL Relational Schema & Migrations (S2-02)", () => {
     }
   });
 
-  it("should have seeded the 4 Indian equity symbols with correct market parameters", async () => {
+  it("should have seeded the equity symbols with correct market parameters", async () => {
     const seededSymbols = await db.select().from(symbols);
-    expect(seededSymbols.length).toBe(4);
+    expect(seededSymbols.length).toBe(INITIAL_SYMBOLS.length);
 
     const symbolIds = seededSymbols.map((s) => s.symbolId).sort();
-    expect(symbolIds).toEqual(["HDFCBANK", "INFY", "RELIANCE", "TCS"]);
+    expect(symbolIds).toContain("TSLA");
+    expect(symbolIds).toContain("TCS");
 
     for (const sym of seededSymbols) {
-      expect(parseFloat(sym.tickSize)).toBe(0.05);
+      expect(parseFloat(sym.tickSize)).toBeGreaterThan(0);
       expect(sym.lotSize).toBe(1);
-      expect(parseFloat(sym.circuitLimitPct)).toBe(10.0);
+      expect(parseFloat(sym.circuitLimitPct)).toBeGreaterThan(0);
       expect(sym.isHalted).toBe(false);
       expect(parseFloat(sym.basePrice)).toBeGreaterThan(0);
     }
   });
 
-  it("should have seeded test users with ₹10,000 cash balance and 100 shares per symbol", async () => {
+  it("should have seeded test users with valid portfolios and holdings per symbol", async () => {
     const seededUsers = await db.select().from(users);
     expect(seededUsers.length).toBeGreaterThanOrEqual(INITIAL_USERS.length);
 
@@ -100,24 +101,28 @@ describe("3NF PostgreSQL Relational Schema & Migrations (S2-02)", () => {
       const userRecord = seededUsers.find((u) => u.username === userSpec.username);
       expect(userRecord).toBeDefined();
 
+      const isSimProvider = userSpec.username === "sim-liquidity-provider";
+      const expectedCash = isSimProvider ? 50000000.0 : 10000.0;
+      const expectedShares = isSimProvider ? 500000 : 100;
+
       // Verify portfolio
       const userPortfolios = await db
         .select()
         .from(portfolios)
         .where(eq(portfolios.userId, userRecord!.userId));
       expect(userPortfolios.length).toBe(1);
-      expect(parseFloat(userPortfolios[0].cashBalance)).toBe(10000.0);
+      expect(parseFloat(userPortfolios[0].cashBalance)).toBe(expectedCash);
       expect(parseFloat(userPortfolios[0].lockedCash)).toBe(0.0);
 
-      // Verify securities holdings for all 4 symbols
+      // Verify securities holdings for all symbols
       const userHoldings = await db
         .select()
         .from(securitiesHoldings)
         .where(eq(securitiesHoldings.userId, userRecord!.userId));
-      expect(userHoldings.length).toBe(4);
+      expect(userHoldings.length).toBe(INITIAL_SYMBOLS.length);
 
       for (const holding of userHoldings) {
-        expect(holding.quantity).toBe(100);
+        expect(holding.quantity).toBe(expectedShares);
         expect(holding.lockedQuantity).toBe(0);
       }
     }

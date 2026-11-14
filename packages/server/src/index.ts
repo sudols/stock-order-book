@@ -65,7 +65,7 @@ const io = new SocketServer(server, {
 // Broadcast price history updates to symbol-specific rooms + legacy global
 matchingEngine.onPriceHistoryPush = (item, symbol) => {
   io.to(`priceHistory:${symbol}`).emit('priceHistoryDelta', { ...item, symbol });
-  if (symbol === 'TCS' || symbol === 'DEFAULT') {
+  if (symbol === 'TSLA' || symbol === 'TCS' || symbol === 'DEFAULT') {
     io.emit('priceHistoryDelta', item);
   }
 };
@@ -73,7 +73,7 @@ matchingEngine.onPriceHistoryPush = (item, symbol) => {
 // Broadcast compressed array when a compression threshold is hit
 matchingEngine.onPriceHistorySnapshot = (compressedHistory, symbol) => {
   io.to(`priceHistory:${symbol}`).emit('priceHistorySnapshotSync', compressedHistory);
-  if (symbol === 'TCS' || symbol === 'DEFAULT') {
+  if (symbol === 'TSLA' || symbol === 'TCS' || symbol === 'DEFAULT') {
     io.emit('priceHistorySnapshotSync', compressedHistory);
   }
 };
@@ -106,13 +106,14 @@ io.on('connection', (socket) => {
     socket.leave(`priceHistory:${symbol}`);
   });
 
-  // Send default (TCS) orderbook snapshot on initial connection
-  const defaultBook = matchingEngine.getOrderBook('TCS');
+  // Send default (TSLA) orderbook snapshot on initial connection
+  const defaultBook = matchingEngine.getOrderBook('TSLA') || matchingEngine.getOrderBook('TCS');
+  const defaultSym = defaultBook?.symbol || 'TSLA';
   socket.emit('orderbookSnapshot', {
-    symbol: 'TCS',
+    symbol: defaultSym,
     bids: defaultBook ? defaultBook.getTop10Bids() : [],
     asks: defaultBook ? defaultBook.getTop10Asks() : [],
-    priceHistory: matchingEngine.getPriceHistory('TCS'),
+    priceHistory: matchingEngine.getPriceHistory(defaultSym),
     timestamp: Date.now(),
   });
 

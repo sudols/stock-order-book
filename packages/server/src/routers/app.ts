@@ -52,14 +52,14 @@ export function createAppRouter(deps: {
 			io.to(`orderbook:${symbol}`).emit('orderbookUpdate', update);
 
 			// Backward compatibility: emit globally for default symbol
-			if (symbol === 'TCS' || symbol === 'DEFAULT') {
+			if (symbol === 'TSLA' || symbol === 'TCS' || symbol === 'DEFAULT') {
 				io.emit('orderbookUpdate', update);
 			}
 		}
 		dirtySymbols.clear();
 	}, ORDERBOOK_EMIT_INTERVAL_MS);
 
-	function markOrderbookDirty(symbol: string = 'TCS') {
+	function markOrderbookDirty(symbol: string = 'TSLA') {
 		dirtySymbols.add(symbol);
 	}
 
@@ -69,7 +69,7 @@ export function createAppRouter(deps: {
 			.input(
 				z.object({
 					token: z.string(),
-					symbol: z.string().optional().default('TCS'),
+					symbol: z.string().optional().default('TSLA'),
 					side: z.enum(['buy', 'sell']),
 					price: z.number(),
 					quantity: z.number(),
@@ -78,10 +78,9 @@ export function createAppRouter(deps: {
 			)
 			.mutation(async ({ input }) => {
 				const userId = await verifyFirebaseToken(input.token);
-
+				const symbol = input.symbol || 'TSLA';
 				portfolioManager.initializeUser(userId);
-
-				const symbol = input.symbol || 'TCS';
+				await portfolioManager.getPortfolioFromDb(userId, symbol);
 				const order: Order = {
 					id: uuidv4(),
 					userId,

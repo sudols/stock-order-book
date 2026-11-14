@@ -33,6 +33,7 @@ export function TradeForm() {
 			const token = await user.getIdToken();
 			const result = await trpc.placeOrder.mutate({
 				token,
+				symbol: 'TSLA',
 				side,
 				price: parseFloat(price),
 				quantity: parseInt(quantity, 10),
@@ -100,7 +101,7 @@ export function TradeForm() {
 							required
 							value={price}
 							onChange={(e) => setPrice(e.target.value)}
-							placeholder="0.00"
+							placeholder="197.00"
 							className="font-mono"
 						/>
 					</div>

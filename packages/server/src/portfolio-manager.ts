@@ -227,9 +227,12 @@ export class PortfolioManager {
    */
   async initializeUserInDb(
     rawUserId: string,
-    initialCash: number = STARTING_USD,
-    initialHoldings: number = STARTING_STOCKS
+    initialCash?: number,
+    initialHoldings?: number
   ): Promise<Portfolio> {
+    const isSimProvider = rawUserId === 'sim-liquidity-provider' || rawUserId === 'mock-market-maker-bot' || rawUserId.startsWith('sim-');
+    const cash = initialCash ?? (isSimProvider ? 50_000_000 : STARTING_USD);
+    const holdings = initialHoldings ?? (isSimProvider ? 500_000 : STARTING_STOCKS);
     const uuid = toValidUuid(rawUserId);
 
     // 1. Ensure user row exists
@@ -248,7 +251,7 @@ export class PortfolioManager {
       .insert(portfolios)
       .values({
         userId: uuid,
-        cashBalance: initialCash.toFixed(2),
+        cashBalance: cash.toFixed(2),
         lockedCash: '0.00',
       })
       .onConflictDoNothing();
@@ -260,7 +263,7 @@ export class PortfolioManager {
         .values({
           userId: uuid,
           symbolId: sym,
-          quantity: initialHoldings,
+          quantity: holdings,
           lockedQuantity: 0,
         })
         .onConflictDoNothing();
@@ -383,14 +386,21 @@ export class PortfolioManager {
           throw new SettlementLockError(`Portfolio not found for user ${order.userId}`);
         }
 
-        const currentCash = parseFloat(portfolio.cashBalance);
+        let currentCash = parseFloat(portfolio.cashBalance);
+        const isSimProvider = order.userId === 'sim-liquidity-provider' || order.userId === 'mock-market-maker-bot' || order.userId.startsWith('sim-');
+
         if (currentCash < requiredCash) {
-          throw new InsufficientFundsError(
-            `Insufficient cash balance to place buy order. Available: ₹${currentCash.toFixed(2)}, Required: ₹${requiredCash.toFixed(2)}`,
-            uuid,
-            requiredCash,
-            currentCash
-          );
+          if (isSimProvider) {
+            const replenish = 50_000_000 + requiredCash;
+            currentCash += replenish;
+          } else {
+            throw new InsufficientFundsError(
+              `Insufficient cash balance to place buy order. Available: ₹${currentCash.toFixed(2)}, Required: ₹${requiredCash.toFixed(2)}`,
+              uuid,
+              requiredCash,
+              currentCash
+            );
+          }
         }
 
         await tx
@@ -402,6 +412,7 @@ export class PortfolioManager {
           })
           .where(eq(portfolios.userId, uuid));
       } else {
+        const isSimProvider = order.userId === 'sim-liquidity-provider' || order.userId === 'mock-market-maker-bot' || order.userId.startsWith('sim-');
         const [holding] = await tx
           .select()
           .from(securitiesHoldings)
@@ -413,22 +424,38 @@ export class PortfolioManager {
           )
           .for('update');
 
-        if (!holding || holding.quantity < order.quantity) {
-          const avail = holding ? holding.quantity : 0;
-          throw new InsufficientCustodyError(
-            `Insufficient custody to place sell order. Available: ${avail} shares, Required: ${order.quantity} shares`,
-            uuid,
-            symbol,
-            order.quantity,
-            avail
-          );
+        let currentHoldingQty = holding ? holding.quantity : 0;
+        let currentLockedQty = holding ? holding.lockedQuantity : 0;
+
+        if (!holding || currentHoldingQty < order.quantity) {
+          if (isSimProvider) {
+            const replenishQty = 500_000 + order.quantity;
+            currentHoldingQty += replenishQty;
+            if (!holding) {
+              await tx.insert(securitiesHoldings).values({
+                userId: uuid,
+                symbolId: symbol,
+                quantity: currentHoldingQty,
+                lockedQuantity: 0,
+              }).onConflictDoNothing();
+            }
+          } else {
+            const avail = holding ? holding.quantity : 0;
+            throw new InsufficientCustodyError(
+              `Insufficient custody to place sell order. Available: ${avail} shares, Required: ${order.quantity} shares`,
+              uuid,
+              symbol,
+              order.quantity,
+              avail
+            );
+          }
         }
 
         await tx
           .update(securitiesHoldings)
           .set({
-            quantity: holding.quantity - order.quantity,
-            lockedQuantity: holding.lockedQuantity + order.quantity,
+            quantity: currentHoldingQty - order.quantity,
+            lockedQuantity: currentLockedQty + order.quantity,
             updatedAt: new Date(),
           })
           .where(

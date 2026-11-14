@@ -19,7 +19,12 @@ export function OrderBookView() {
 		<Card>
 			<CardHeader className="pb-3">
 				<div className="flex items-center justify-between gap-2">
-					<CardTitle className="text-lg">Order Book</CardTitle>
+					<div className="flex items-center gap-2">
+						<CardTitle className="text-lg">Order Book</CardTitle>
+						<Badge variant="outline" className="font-mono text-xs">
+							TSLA · Tesla Inc
+						</Badge>
+					</div>
 				</div>
 			</CardHeader>
 			<CardContent className="space-y-3">

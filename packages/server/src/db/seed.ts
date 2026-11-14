@@ -12,6 +12,15 @@ import { fileURLToPath } from "node:url";
 
 export const INITIAL_SYMBOLS = [
   {
+    symbolId: "TSLA",
+    companyName: "Tesla Inc",
+    tickSize: "0.01",
+    lotSize: 1,
+    basePrice: "197.00",
+    circuitLimitPct: "20.00",
+    isHalted: false,
+  },
+  {
     symbolId: "TCS",
     companyName: "Tata Consultancy Services Ltd",
     tickSize: "0.05",
@@ -80,6 +89,11 @@ export const INITIAL_USERS = [
     email: "auditor@glassbox.internal",
     role: "AUDITOR" as const,
   },
+  {
+    username: "sim-liquidity-provider",
+    email: "sim-liquidity-provider@glassbox.internal",
+    role: "AUDITOR" as const,
+  },
 ];
 
 export async function seedDatabase(db: Database = defaultDb): Promise<void> {
@@ -125,36 +139,40 @@ export async function seedDatabase(db: Database = defaultDb): Promise<void> {
       userId = inserted[0].userId;
     }
 
-    // Seed Portfolio: ₹10,000 cash balance
+    const isSimProvider = userSpec.username === "sim-liquidity-provider";
+    const initialCash = isSimProvider ? "50000000.00" : "10000.00";
+    const initialShares = isSimProvider ? 500000 : 100;
+
+    // Seed Portfolio: cash balance
     await db
       .insert(portfolios)
       .values({
         userId,
-        cashBalance: "10000.00",
+        cashBalance: initialCash,
         lockedCash: "0.00",
       })
       .onConflictDoUpdate({
         target: portfolios.userId,
         set: {
-          cashBalance: "10000.00",
+          cashBalance: initialCash,
           lockedCash: "0.00",
         },
       });
 
-    // Seed Holdings: 100 shares for each of the 4 symbols
+    // Seed Holdings for all supported symbols
     for (const sym of INITIAL_SYMBOLS) {
       await db
         .insert(securitiesHoldings)
         .values({
           userId,
           symbolId: sym.symbolId,
-          quantity: 100,
+          quantity: initialShares,
           lockedQuantity: 0,
         })
         .onConflictDoUpdate({
           target: [securitiesHoldings.userId, securitiesHoldings.symbolId],
           set: {
-            quantity: 100,
+            quantity: initialShares,
             lockedQuantity: 0,
           },
         });

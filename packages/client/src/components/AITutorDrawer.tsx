@@ -36,11 +36,11 @@ interface ChatMessage {
 }
 
 const SUGGESTED_PROMPTS = [
-  { label: 'Why did INFY price move?', symbol: 'INFY' as SupportedSymbol },
-  { label: 'Calculate slippage for 250 shares BUY', symbol: 'TCS' as SupportedSymbol },
-  { label: 'What is current Order Book Imbalance (OBI)?', symbol: 'INFY' as SupportedSymbol },
-  { label: 'Inspect recent PostgreSQL trade contracts', symbol: 'TCS' as SupportedSymbol },
-  { label: 'Explain book depth and spread', symbol: 'RELIANCE' as SupportedSymbol },
+  { label: 'Why did TSLA price move?', symbol: 'TSLA' as SupportedSymbol },
+  { label: 'What is current Order Book Imbalance (OBI)?', symbol: 'TSLA' as SupportedSymbol },
+  { label: 'Inspect recent PostgreSQL trade contracts', symbol: 'TSLA' as SupportedSymbol },
+  { label: 'Calculate slippage for 100 shares BUY', symbol: 'TSLA' as SupportedSymbol },
+  { label: 'Explain book depth and spread', symbol: 'TSLA' as SupportedSymbol },
 ];
 
 /**
@@ -176,7 +176,7 @@ function ToolAuditAccordion({ audit }: { audit: ToolCallAudit[] }) {
 
 export function AITutorDrawer() {
   const [isOpen, setIsOpen] = useState(false);
-  const [selectedSymbol, setSelectedSymbol] = useState<SupportedSymbol>('INFY');
+  const [selectedSymbol, setSelectedSymbol] = useState<SupportedSymbol>('TSLA');
   const [inputMessage, setInputMessage] = useState('');
   const [isLoading, setIsLoading] = useState(false);
   const [messages, setMessages] = useState<ChatMessage[]>([
