@@ -6,7 +6,14 @@
   "scripts": {
     "dev": "pnpm --recursive --parallel --filter \"./packages/*\" dev",
     "build": "pnpm --filter @orderbook/server build && pnpm --filter @orderbook/client build",
-    "test": "pnpm --filter @orderbook/server test"
+    "test": "pnpm --filter @orderbook/server test",
+    "test:fast": "pnpm --filter @orderbook/server test src/db/spec-audit.test.ts src/services/ai-tutor.test.ts src/matching-engine.test.ts",
+    "db:up": "docker compose up -d postgres",
+    "db:down": "docker compose down",
+    "db:reset": "pnpm --filter @orderbook/server db:migrate && pnpm --filter @orderbook/server db:seed",
+    "db:audit": "pnpm --filter @orderbook/server test src/db/spec-audit.test.ts",
+    "bench:dual": "pnpm --filter @orderbook/server timing",
+    "replay:l3": "pnpm --filter @orderbook/server replay --symbol TSLA --speed 5"
   },
   "engines": {
     "node": ">=18"
