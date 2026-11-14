@@ -19,7 +19,7 @@ describe('Feature Card: S3-01 — Tool-Calling Agentic AI Market Microstructure 
     }
     portfolioManager = new PortfolioManager();
     matchingEngine = new MatchingEngine(books, portfolioManager);
-    tutorService = new AITutorService(matchingEngine);
+    tutorService = new AITutorService(matchingEngine, undefined, null);
   });
 
   // ═════════════════════════════════════════════════════════════════════════

@@ -1,10 +1,19 @@
-import { GoogleGenerativeAI, SchemaType, type FunctionDeclaration } from '@google/generative-ai';
+import { GoogleGenAI, Type, type FunctionDeclaration } from '@google/genai';
 import { v4 as uuidv4 } from 'uuid';
 import { desc, eq, gte, and } from 'drizzle-orm';
 import type { MatchingEngine } from '../matching-engine.js';
 import { db as defaultDb, type Database } from '../db/index.js';
 import { trades, symbols } from '../db/schema.js';
 import type { ToolCallAudit, AITutorResponse, DepthLevel } from '@orderbook/shared';
+
+function withTimeout<T>(promise: Promise<T>, ms: number, errorMessage: string): Promise<T> {
+  return Promise.race([
+    promise,
+    new Promise<T>((_, reject) =>
+      setTimeout(() => reject(new Error(`Timeout after ${ms}ms: ${errorMessage}`)), ms),
+    ),
+  ]);
+}
 
 /**
  * ═══════════════════════════════════════════════════════════════════════════════
@@ -38,10 +47,10 @@ export const geminiToolDeclarations: FunctionDeclaration[] = [
     name: 'get_orderbook_depth',
     description: 'Queries top 10 price levels and cumulative volume on both bid and ask sides for a given stock symbol.',
     parameters: {
-      type: SchemaType.OBJECT,
+      type: Type.OBJECT,
       properties: {
         symbol: {
-          type: SchemaType.STRING,
+          type: Type.STRING,
           description: 'The stock ticker symbol (e.g. TCS, INFY, RELIANCE, HDFCBANK)',
         },
       },
@@ -52,18 +61,18 @@ export const geminiToolDeclarations: FunctionDeclaration[] = [
     name: 'calculate_slippage',
     description: 'Simulates a market order sweep against the resting book to compute expected execution VWAP vs. top-of-book and exact price slippage.',
     parameters: {
-      type: SchemaType.OBJECT,
+      type: Type.OBJECT,
       properties: {
         symbol: {
-          type: SchemaType.STRING,
+          type: Type.STRING,
           description: 'The stock ticker symbol (e.g. TCS, INFY, RELIANCE, HDFCBANK)',
         },
         order_size: {
-          type: SchemaType.NUMBER,
+          type: Type.NUMBER,
           description: 'The quantity of shares requested to execute',
         },
         side: {
-          type: SchemaType.STRING,
+          type: Type.STRING,
           description: 'Order direction: BUY or SELL',
         },
       },
@@ -74,10 +83,10 @@ export const geminiToolDeclarations: FunctionDeclaration[] = [
     name: 'get_orderbook_imbalance',
     description: 'Computes real-time Order Book Imbalance (OBI) ratio across top 5 depth tiers: (BidVol - AskVol) / (BidVol + AskVol).',
     parameters: {
-      type: SchemaType.OBJECT,
+      type: Type.OBJECT,
       properties: {
         symbol: {
-          type: SchemaType.STRING,
+          type: Type.STRING,
           description: 'The stock ticker symbol (e.g. TCS, INFY, RELIANCE, HDFCBANK)',
         },
       },
@@ -88,14 +97,14 @@ export const geminiToolDeclarations: FunctionDeclaration[] = [
     name: 'inspect_recent_trades',
     description: 'Returns latest executed trade contracts from PostgreSQL for the specified symbol, including buyer, seller, price, quantity, and taker side.',
     parameters: {
-      type: SchemaType.OBJECT,
+      type: Type.OBJECT,
       properties: {
         symbol: {
-          type: SchemaType.STRING,
+          type: Type.STRING,
           description: 'The stock ticker symbol (e.g. TCS, INFY, RELIANCE, HDFCBANK)',
         },
         limit: {
-          type: SchemaType.NUMBER,
+          type: Type.NUMBER,
           description: 'Maximum number of executed trades to inspect (1 to 50, default: 10)',
         },
       },
@@ -106,14 +115,14 @@ export const geminiToolDeclarations: FunctionDeclaration[] = [
     name: 'explain_price_movement',
     description: 'Queries taker order flow and book depth sweeps over a specified timeframe (e.g., 1m, 5m, 15m, 1h, all) to diagnose price causality.',
     parameters: {
-      type: SchemaType.OBJECT,
+      type: Type.OBJECT,
       properties: {
         symbol: {
-          type: SchemaType.STRING,
+          type: Type.STRING,
           description: 'The stock ticker symbol (e.g. TCS, INFY, RELIANCE, HDFCBANK)',
         },
         timeframe: {
-          type: SchemaType.STRING,
+          type: Type.STRING,
           description: 'Time window to analyze (e.g. 1m, 5m, 15m, 1h, all)',
         },
       },
@@ -123,20 +132,23 @@ export const geminiToolDeclarations: FunctionDeclaration[] = [
 ];
 
 export class AITutorService {
-  private genAI: GoogleGenerativeAI | null = null;
+  private ai: GoogleGenAI | null = null;
   private apiKey: string | null = null;
+  private modelName: string = 'gemini-flash-lite-latest';
 
   constructor(
     private matchingEngine: MatchingEngine,
     private db: Database = defaultDb,
-    apiKey?: string,
+    apiKey?: string | null,
+    modelName?: string,
   ) {
-    this.apiKey = apiKey || process.env.GEMINI_API_KEY || null;
+    this.apiKey = apiKey !== undefined ? (apiKey || null) : (process.env.GEMINI_API_KEY || null);
+    this.modelName = modelName || process.env.GEMINI_MODEL || 'gemini-flash-lite-latest';
     if (this.apiKey) {
       try {
-        this.genAI = new GoogleGenerativeAI(this.apiKey);
+        this.ai = new GoogleGenAI({ apiKey: this.apiKey });
       } catch (err) {
-        console.warn('[AITutorService] Failed to initialize GoogleGenerativeAI client:', err);
+        console.warn('[AITutorService] Failed to initialize GoogleGenAI client:', err);
       }
     }
   }
@@ -673,65 +685,80 @@ export class AITutorService {
     const toolAudit: ToolCallAudit[] = [];
     const usedTools: string[] = [];
 
+    console.log(`[AITutor] 📥 Received question for [${symbol}]: "${message.slice(0, 100)}"`);
+
     // ── PATH A: Real Gemini API Tool-Calling Flow ─────────────────────────
-    if (this.genAI && this.apiKey) {
+    if (this.ai && this.apiKey) {
       try {
-        const model = this.genAI.getGenerativeModel({
-          model: 'gemini-1.5-flash',
-          systemInstruction: AI_TUTOR_SYSTEM_INSTRUCTION,
-          tools: [{ functionDeclarations: geminiToolDeclarations }],
+        console.log(`[AITutor] 🤖 Contacting Gemini API using model "${this.modelName}"...`);
+        const chat = this.ai.chats.create({
+          model: this.modelName,
+          config: {
+            systemInstruction: AI_TUTOR_SYSTEM_INSTRUCTION,
+            tools: [{ functionDeclarations: geminiToolDeclarations }],
+          },
         });
 
-        const chat = model.startChat();
-        let promptToSend: any = message;
+        let promptToSend: any = { message };
         let finalAnswer = '';
         let iterations = 0;
         const maxIterations = 5;
 
         while (iterations < maxIterations) {
           iterations++;
-          const response = await chat.sendMessage(promptToSend);
-          const candidate = response.response;
-          const functionCalls = candidate.functionCalls();
+          const iterStart = performance.now();
+          console.log(`[AITutor] 🚀 Gemini API (${this.modelName}) turn ${iterations} sending request...`);
+          const response = await withTimeout(
+            chat.sendMessage(promptToSend),
+            12000,
+            `Gemini API (${this.modelName}) did not respond within 12s`,
+          );
+          console.log(`[AITutor] ⚡ Gemini API turn ${iterations} responded in ${Math.round(performance.now() - iterStart)}ms`);
 
+          const functionCalls = response.functionCalls;
           if (!functionCalls || functionCalls.length === 0) {
             // No more tool calls; extract final markdown text
-            finalAnswer = candidate.text();
+            finalAnswer = response.text || '';
             break;
           }
 
           // Execute each invoked tool
           const functionResponses: any[] = [];
           for (const call of functionCalls) {
-            usedTools.push(call.name);
-            const { audit, result } = await this.executeTool(call.name, call.args as Record<string, any>, symbol);
+            const toolName = call.name || '';
+            if (!toolName) continue;
+            console.log(`[AITutor] 🛠️ Executing tool: ${toolName}(${JSON.stringify(call.args)})`);
+            usedTools.push(toolName);
+            const { audit, result } = await this.executeTool(toolName, call.args as Record<string, any>, symbol);
             toolAudit.push(audit);
+            console.log(`[AITutor] 📊 Tool ${toolName} executed in ${audit.executionTimeMs}ms`);
 
             functionResponses.push({
               functionResponse: {
-                name: call.name,
+                name: toolName,
                 response: result,
               },
             });
           }
 
           // Feed all tool execution outputs back to Gemini
-          promptToSend = functionResponses;
+          promptToSend = { message: functionResponses };
         }
 
         if (finalAnswer) {
           const totalDuration = Math.round(performance.now() - startOverall);
+          console.log(`[AITutor] ✅ Success! Responded in ${totalDuration}ms using [${this.modelName}]. Tools executed: [${usedTools.join(', ')}]`);
           return {
             answer: finalAnswer,
             symbol,
             toolAudit,
             usedTools,
             latencyMs: totalDuration,
-            model: 'gemini-1.5-flash (Live Tool-Calling)',
+            model: `${this.modelName} (Live Tool-Calling)`,
           };
         }
       } catch (geminiError: any) {
-        console.warn('[AITutor] Gemini API call threw error, falling back to autonomous pedagogical engine:', geminiError?.message || geminiError);
+        console.warn(`[AITutor] ⚠️ Gemini API (${this.modelName}) error or timeout: "${geminiError?.message || geminiError}". Seamlessly engaging Autonomous Pedagogical Engine fallback...`);
       }
     }
 
@@ -800,13 +827,17 @@ export class AITutorService {
       toolsToRun.push({ name: 'get_orderbook_imbalance', args: { symbol } });
     }
 
+    console.log(`[AITutor] 🏛️ Engaging Autonomous Pedagogical Engine for [${symbol}]. Tools to run: [${toolsToRun.map(t => t.name).join(', ')}]`);
+
     // Execute each tool and capture audit
     const toolResults: Record<string, any> = {};
     for (const t of toolsToRun) {
       usedTools.push(t.name);
+      console.log(`[AITutor] 🛠️ Executing tool: ${t.name}(${JSON.stringify(t.args)})`);
       const { audit, result } = await this.executeTool(t.name, t.args, symbol);
       toolAudit.push(audit);
       toolResults[t.name] = result;
+      console.log(`[AITutor] 📊 Tool ${t.name} executed in ${audit.executionTimeMs}ms`);
     }
 
     // Synthesize pedagogical mathematical response citing ONLY tool numbers
@@ -817,13 +848,15 @@ export class AITutorService {
     );
 
     const totalDuration = Math.round(performance.now() - startOverall);
+    const chosenModel = this.apiKey ? `${this.modelName} (Autonomous Fallback)` : 'Glass-Box Pedagogical Engine (Deterministic)';
+    console.log(`[AITutor] 📤 Completed in ${totalDuration}ms using [${chosenModel}]. Tools executed: [${usedTools.join(', ')}]`);
     return {
       answer,
       symbol,
       toolAudit,
       usedTools,
       latencyMs: totalDuration,
-      model: this.apiKey ? 'gemini-1.5-flash (Autonomous Fallback)' : 'Glass-Box Pedagogical Engine (Deterministic)',
+      model: chosenModel,
     };
   }
 
@@ -977,7 +1010,9 @@ export let aiTutorService: AITutorService | null = null;
 export function initializeAITutorService(
   matchingEngine: MatchingEngine,
   dbInstance: Database = defaultDb,
+  apiKey?: string,
+  modelName?: string,
 ): AITutorService {
-  aiTutorService = new AITutorService(matchingEngine, dbInstance);
+  aiTutorService = new AITutorService(matchingEngine, dbInstance, apiKey, modelName);
   return aiTutorService;
 }
