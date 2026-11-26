@@ -5,11 +5,109 @@ import {
 	type Result,
 	type PriceHistoryItem,
 	type MarketParams,
+	type CollisionNode,
+	type CollisionTier,
+	type ExecutionTrace,
 	DEFAULT_MARKET_PARAMS,
 	SUPPORTED_SYMBOLS,
 } from '@orderbook/shared';
 import { OrderBook } from './orderbook.js';
 import type { PortfolioManager, SettlementResult } from './portfolio-manager.js';
+
+function formatMakerAlias(userId: string): string {
+	if (userId === 'mock-market-maker-bot' || userId.startsWith('sim-')) {
+		return 'Market Maker';
+	}
+	return `User ${userId.slice(0, 8)}`;
+}
+
+/**
+ * Incrementally records maker-taker collisions across price tiers and FIFO queues
+ * to produce an exact "Glass-Box" ExecutionTrace (NR-01 / S3-02).
+ */
+class ExecutionTraceRecorder {
+	private tiersMap = new Map<number, CollisionTier>();
+	private nodes: CollisionNode[] = [];
+	private filledQuantity = 0;
+	private totalValue = 0;
+
+	record(trade: Trade, makerOrder: Order, makerRemainingAfter: number): void {
+		let tier = this.tiersMap.get(trade.price);
+		if (!tier) {
+			tier = {
+				tierIndex: this.tiersMap.size + 1,
+				price: trade.price,
+				totalQuantity: 0,
+				tierSubtotal: 0,
+				makers: [],
+			};
+			this.tiersMap.set(trade.price, tier);
+		}
+
+		const queueRank = tier.makers.length + 1;
+		const subtotal = Number((trade.price * trade.quantity).toFixed(4));
+
+		const node: CollisionNode = {
+			tradeId: trade.id,
+			makerOrderId: makerOrder.id,
+			makerUserId: makerOrder.userId,
+			makerAlias: formatMakerAlias(makerOrder.userId),
+			price: trade.price,
+			filledQuantity: trade.quantity,
+			makerRemainingAfter,
+			queueRank,
+			tierIndex: tier.tierIndex,
+			subtotal,
+		};
+
+		tier.makers.push(node);
+		tier.totalQuantity += trade.quantity;
+		tier.tierSubtotal = Number((tier.tierSubtotal + subtotal).toFixed(4));
+
+		this.nodes.push(node);
+		this.filledQuantity += trade.quantity;
+		this.totalValue += trade.price * trade.quantity;
+	}
+
+	build(
+		order: Order,
+		symbol: string,
+		remainingQuantity: number,
+		transactionId?: string,
+	): ExecutionTrace | undefined {
+		if (this.nodes.length === 0 || this.filledQuantity === 0) {
+			return undefined;
+		}
+
+		const bestPrice = this.nodes[0].price;
+		const totalValue = Number(this.totalValue.toFixed(4));
+		const vwap = Number((totalValue / this.filledQuantity).toFixed(4));
+		const slippage = Number(Math.abs(vwap - bestPrice).toFixed(4));
+		const slippagePct =
+			bestPrice > 0 ? Number(((slippage / bestPrice) * 100).toFixed(4)) : 0;
+
+		return {
+			traceId: uuidv4(),
+			symbol,
+			takerOrderId: order.id,
+			takerUserId: order.userId,
+			takerSide: order.side,
+			takerOrderType: order.orderType || 'LIMIT',
+			requestedQuantity: order.quantity,
+			filledQuantity: this.filledQuantity,
+			remainingQuantity,
+			bestPrice,
+			vwap,
+			slippage,
+			slippagePct,
+			totalValue,
+			tiers: Array.from(this.tiersMap.values()),
+			nodes: this.nodes,
+			timestamp: Date.now(),
+			...(transactionId ? { transactionId } : {}),
+		};
+	}
+}
 
 /**
  * MatchingEngine (Multi-Symbol Architecture — FR-04)
@@ -183,7 +281,7 @@ export class MatchingEngine {
 	 */
 	placeOrder(
 		order: Order,
-	): Result<{ trades: Trade[]; remainingOrder: Order | null }> {
+	): Result<{ trades: Trade[]; remainingOrder: Order | null; executionTrace?: ExecutionTrace }> {
 		const symbol = order.symbol || this.defaultSymbol;
 		const isMarket = order.orderType === 'MARKET';
 
@@ -261,6 +359,7 @@ export class MatchingEngine {
 
 		// ── Matching loop ──────────────────────────────────
 		const trades: Trade[] = [];
+		const traceRecorder = new ExecutionTraceRecorder();
 		let remainingQty = order.quantity;
 
 		while (remainingQty > 0) {
@@ -281,6 +380,7 @@ export class MatchingEngine {
 
 			// Execute trade at maker's price
 			const tradeQty = Math.min(remainingQty, opposite.quantity);
+			const makerRemainingAfter = opposite.quantity - tradeQty;
 
 			const trade: Trade = {
 				id: uuidv4(),
@@ -294,6 +394,7 @@ export class MatchingEngine {
 				timestamp: Date.now(),
 			};
 
+			traceRecorder.record(trade, opposite, makerRemainingAfter);
 			trades.push(trade);
 			remainingQty -= tradeQty;
 
@@ -310,14 +411,28 @@ export class MatchingEngine {
 			this.recordTradePrice(symbol, trade.price);
 		}
 
+		const executionTrace = traceRecorder.build(order, symbol, remainingQty);
+
 		// Remaining quantity rests on the book (only for limit orders)
 		if (remainingQty > 0 && !isMarket) {
 			const restingOrder: Order = { ...order, symbol, quantity: remainingQty };
 			book.addOrder(restingOrder);
-			return { success: { trades, remainingOrder: restingOrder } };
+			return {
+				success: {
+					trades,
+					remainingOrder: restingOrder,
+					...(executionTrace ? { executionTrace } : {}),
+				},
+			};
 		}
 
-		return { success: { trades, remainingOrder: null } };
+		return {
+			success: {
+				trades,
+				remainingOrder: null,
+				...(executionTrace ? { executionTrace } : {}),
+			},
+		};
 	}
 
 	/**
@@ -327,7 +442,14 @@ export class MatchingEngine {
 	 */
 	async placeOrderAsync(
 		order: Order,
-	): Promise<Result<{ trades: Trade[]; remainingOrder: Order | null; settlement?: SettlementResult }>> {
+	): Promise<
+		Result<{
+			trades: Trade[];
+			remainingOrder: Order | null;
+			settlement?: SettlementResult;
+			executionTrace?: ExecutionTrace;
+		}>
+	> {
 		const symbol = order.symbol || this.defaultSymbol;
 		const isMarket = order.orderType === 'MARKET';
 
@@ -399,6 +521,7 @@ export class MatchingEngine {
 
 		const rollbackStack: RestingRollbackItem[] = [];
 		const trades: Trade[] = [];
+		const traceRecorder = new ExecutionTraceRecorder();
 		let remainingQty = order.quantity;
 
 		while (remainingQty > 0) {
@@ -418,6 +541,7 @@ export class MatchingEngine {
 			if (!canMatch) break;
 
 			const tradeQty = Math.min(remainingQty, opposite.quantity);
+			const makerRemainingAfter = opposite.quantity - tradeQty;
 
 			rollbackStack.push({
 				order: { ...opposite },
@@ -437,6 +561,7 @@ export class MatchingEngine {
 				timestamp: Date.now(),
 			};
 
+			traceRecorder.record(trade, opposite, makerRemainingAfter);
 			trades.push(trade);
 			remainingQty -= tradeQty;
 
@@ -480,6 +605,13 @@ export class MatchingEngine {
 			}
 		}
 
+		const executionTrace = traceRecorder.build(
+			order,
+			symbol,
+			remainingQty,
+			settlement?.transactionId,
+		);
+
 		// Remaining quantity rests on the book (limit orders only)
 		if (remainingQty > 0 && !isMarket) {
 			const restingOrder: Order = { ...order, symbol, quantity: remainingQty };
@@ -494,10 +626,24 @@ export class MatchingEngine {
 				}
 			}
 
-			return { success: { trades, remainingOrder: restingOrder, settlement } };
+			return {
+				success: {
+					trades,
+					remainingOrder: restingOrder,
+					settlement,
+					...(executionTrace ? { executionTrace } : {}),
+				},
+			};
 		}
 
-		return { success: { trades, remainingOrder: null, settlement } };
+		return {
+			success: {
+				trades,
+				remainingOrder: null,
+				settlement,
+				...(executionTrace ? { executionTrace } : {}),
+			},
+		};
 	}
 
 	/** Cancel an existing order by ID and optional symbol. */

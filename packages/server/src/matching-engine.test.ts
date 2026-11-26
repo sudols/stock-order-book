@@ -452,4 +452,194 @@ describe('Multi-Symbol Architecture & Market Parameters (FR-04 / S2-04)', () => 
     });
 });
 
+describe('Execution Trace & Collision Tree (S3-02 / NR-01)', () => {
+    let engine: MatchingEngine;
+
+    beforeEach(() => {
+        engine = new MatchingEngine();
+    });
+
+    it('builds a multi-tier, multi-FIFO collision tree with exact VWAP and slippage on a market sweep', () => {
+        const now = Date.now();
+        // Tier 1 ($197.00): two resting ask orders (FIFO #1 and #2)
+        const ask1: Order = {
+            id: 'ask-tier1-fifo1',
+            userId: 'mock-market-maker-bot',
+            symbol: 'TSLA',
+            side: 'sell',
+            price: 197.00,
+            quantity: 4,
+            timestamp: now,
+        };
+        const ask2: Order = {
+            id: 'ask-tier1-fifo2',
+            userId: 'alice-trader-1234',
+            symbol: 'TSLA',
+            side: 'sell',
+            price: 197.00,
+            quantity: 6,
+            timestamp: now + 1,
+        };
+        // Tier 2 ($199.00): one resting ask order (partially filled)
+        const ask3: Order = {
+            id: 'ask-tier2-fifo1',
+            userId: 'sim-liquidity-bot',
+            symbol: 'TSLA',
+            side: 'sell',
+            price: 199.00,
+            quantity: 10,
+            timestamp: now + 2,
+        };
+
+        engine.placeOrder(ask1);
+        engine.placeOrder(ask2);
+        engine.placeOrder(ask3);
+
+        // Taker sweeps 15 shares via MARKET buy: 4 @ 197 + 6 @ 197 + 5 @ 199
+        const takerBuy: Order = {
+            id: 'taker-buy-sweep',
+            userId: 'taker-user-99',
+            symbol: 'TSLA',
+            side: 'buy',
+            price: 0,
+            quantity: 15,
+            orderType: 'MARKET',
+            timestamp: now + 3,
+        };
+
+        const res = engine.placeOrder(takerBuy);
+        expect(res.error).toBeUndefined();
+        expect(res.success).toBeDefined();
+
+        const trace = res.success!.executionTrace;
+        expect(trace).toBeDefined();
+        expect(trace!.symbol).toBe('TSLA');
+        expect(trace!.takerOrderId).toBe('taker-buy-sweep');
+        expect(trace!.takerSide).toBe('buy');
+        expect(trace!.takerOrderType).toBe('MARKET');
+        expect(trace!.requestedQuantity).toBe(15);
+        expect(trace!.filledQuantity).toBe(15);
+        expect(trace!.remainingQuantity).toBe(0);
+        expect(trace!.bestPrice).toBe(197.00);
+
+        // Exact math: (4*197 + 6*197 + 5*199) / 15 = (788 + 1182 + 995) / 15 = 2965 / 15 = 197.6667
+        const expectedTotalValue = 4 * 197.00 + 6 * 197.00 + 5 * 199.00;
+        const expectedVwap = Number((expectedTotalValue / 15).toFixed(4));
+        const expectedSlippage = Number(Math.abs(expectedVwap - 197.00).toFixed(4));
+        const expectedSlippagePct = Number(((expectedSlippage / 197.00) * 100).toFixed(4));
+
+        expect(trace!.totalValue).toBe(expectedTotalValue);
+        expect(trace!.vwap).toBe(expectedVwap);
+        expect(trace!.slippage).toBe(expectedSlippage);
+        expect(trace!.slippagePct).toBe(expectedSlippagePct);
+
+        // Verify Collision Tiers & FIFO Queue Ranks
+        expect(trace!.tiers).toHaveLength(2);
+        expect(trace!.nodes).toHaveLength(3);
+
+        const tier1 = trace!.tiers[0];
+        expect(tier1.tierIndex).toBe(1);
+        expect(tier1.price).toBe(197.00);
+        expect(tier1.totalQuantity).toBe(10);
+        expect(tier1.tierSubtotal).toBe(1970);
+        expect(tier1.makers).toHaveLength(2);
+
+        expect(tier1.makers[0]).toMatchObject({
+            makerOrderId: 'ask-tier1-fifo1',
+            makerAlias: 'Market Maker',
+            queueRank: 1,
+            tierIndex: 1,
+            filledQuantity: 4,
+            makerRemainingAfter: 0,
+            subtotal: 788,
+        });
+
+        expect(tier1.makers[1]).toMatchObject({
+            makerOrderId: 'ask-tier1-fifo2',
+            makerAlias: 'User alice-tr',
+            queueRank: 2,
+            tierIndex: 1,
+            filledQuantity: 6,
+            makerRemainingAfter: 0,
+            subtotal: 1182,
+        });
+
+        const tier2 = trace!.tiers[1];
+        expect(tier2.tierIndex).toBe(2);
+        expect(tier2.price).toBe(199.00);
+        expect(tier2.totalQuantity).toBe(5);
+        expect(tier2.tierSubtotal).toBe(995);
+        expect(tier2.makers).toHaveLength(1);
+        expect(tier2.makers[0]).toMatchObject({
+            makerOrderId: 'ask-tier2-fifo1',
+            makerAlias: 'Market Maker',
+            queueRank: 1,
+            tierIndex: 2,
+            filledQuantity: 5,
+            makerRemainingAfter: 5, // Partial fill: 10 - 5 = 5 remaining
+            subtotal: 995,
+        });
+    });
+
+    it('produces an executionTrace on placeOrderAsync sell sweep with partial rest and omits trace when no trades occur', async () => {
+        const now = Date.now();
+        // Resting bids at $200.00 and $198.00
+        await engine.placeOrderAsync({
+            id: 'bid-tier1',
+            userId: 'buyer-1',
+            symbol: 'TSLA',
+            side: 'buy',
+            price: 200.00,
+            quantity: 3,
+            timestamp: now,
+        });
+        const restOnlyRes = await engine.placeOrderAsync({
+            id: 'bid-tier2',
+            userId: 'buyer-2',
+            symbol: 'TSLA',
+            side: 'buy',
+            price: 198.00,
+            quantity: 5,
+            timestamp: now + 1,
+        });
+
+        // No trades occurred for resting bids -> executionTrace omitted
+        expect(restOnlyRes.success!.trades).toHaveLength(0);
+        expect(restOnlyRes.success!.executionTrace).toBeUndefined();
+
+        // Limit sell at $198.00 for 10 shares: fills 3 @ 200 + 5 @ 198, rests 2 @ 198
+        const sellRes = await engine.placeOrderAsync({
+            id: 'taker-sell-limit',
+            userId: 'seller-99',
+            symbol: 'TSLA',
+            side: 'sell',
+            price: 198.00,
+            quantity: 10,
+            orderType: 'LIMIT',
+            timestamp: now + 2,
+        });
+
+        expect(sellRes.error).toBeUndefined();
+        expect(sellRes.success!.trades).toHaveLength(2);
+        expect(sellRes.success!.remainingOrder?.quantity).toBe(2);
+
+        const trace = sellRes.success!.executionTrace;
+        expect(trace).toBeDefined();
+        expect(trace!.takerSide).toBe('sell');
+        expect(trace!.takerOrderType).toBe('LIMIT');
+        expect(trace!.requestedQuantity).toBe(10);
+        expect(trace!.filledQuantity).toBe(8);
+        expect(trace!.remainingQuantity).toBe(2);
+        expect(trace!.bestPrice).toBe(200.00);
+        // (3*200 + 5*198) / 8 = (600 + 990) / 8 = 1590 / 8 = 198.75
+        expect(trace!.totalValue).toBe(1590);
+        expect(trace!.vwap).toBe(198.75);
+        expect(trace!.slippage).toBe(1.25);
+        expect(trace!.tiers).toHaveLength(2);
+        expect(trace!.tiers[0].price).toBe(200.00);
+        expect(trace!.tiers[1].price).toBe(198.00);
+    });
+});
+
+
 
