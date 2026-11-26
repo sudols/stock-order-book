@@ -2,6 +2,7 @@ import { create } from 'zustand';
 import { io, Socket } from 'socket.io-client';
 import type {
 	ExecutionTrace,
+	OBIMetrics,
 	Order,
 	OrderBookSnapshot,
 	OrderBookUpdate,
@@ -20,6 +21,7 @@ interface AppState {
 	bids: Order[];
 	asks: Order[];
 	priceHistory: PriceHistoryItem[];
+	obi: OBIMetrics | null;
 	lastUpdate: number;
 
 	// ── Portfolio ──────────────────────────
@@ -51,6 +53,7 @@ export const useStore = create<AppState>((set, get) => ({
 	bids: [],
 	asks: [],
 	priceHistory: [],
+	obi: null,
 	lastUpdate: 0,
 
 	// Portfolio
@@ -71,16 +74,18 @@ export const useStore = create<AppState>((set, get) => ({
 				bids: snapshot.bids,
 				asks: snapshot.asks,
 				priceHistory: snapshot.priceHistory || [],
+				obi: snapshot.obi ?? null,
 				lastUpdate: snapshot.timestamp,
 			});
 		});
 
 		socket.on('orderbookUpdate', (update: OrderBookUpdate) => {
-			set({
+			set((state) => ({
 				bids: update.bids,
 				asks: update.asks,
+				obi: update.obi ?? state.obi,
 				lastUpdate: update.timestamp,
-			});
+			}));
 		});
 
 		socket.on('priceHistoryDelta', (item: PriceHistoryItem) => {

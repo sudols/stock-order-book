@@ -4,6 +4,7 @@ import { Badge } from '@/components/ui/badge';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Separator } from '@/components/ui/separator';
 import { PriceChart } from './PriceChart';
+import { OBIGauge } from './OBIGauge';
 
 export function OrderBookView() {
 	const bids = useStore((s) => s.bids);
@@ -29,6 +30,7 @@ export function OrderBookView() {
 			</CardHeader>
 			<CardContent className="space-y-3">
 				<PriceChart />
+				<OBIGauge />
 
 				<div className="grid grid-cols-3 gap-2 px-2 text-xs font-medium text-muted-foreground">
 					<span>Price ($)</span>
