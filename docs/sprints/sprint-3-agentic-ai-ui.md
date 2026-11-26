@@ -51,14 +51,14 @@ S3-04 [Multi-Symbol Selector] ─┘
 
 ---
 
-### Feature Card: `S3-02` — "Glass-Box" Execution Trace Modal (Collision Tree) (`NR-01`)
-- **Status:** `[ ] PENDING`
+### Feature Card: [x] `S3-02` — "Glass-Box" Execution Trace Modal (Collision Tree) (`NR-01`)
+- **Status:** `[x] COMPLETED`
 - **Owner:** Sameer Bhati (`S24BCAU0106`)
 - **Target Branch:** `feat/S3-02-execution-trace-modal`
 - **Prerequisites:** `S2-05`
 - **Scope & Implementation Details:**
-  1. Replace the generic "Order Filled" notification with a rich interactive **Collision Tree Modal**.
-  2. The modal breaks down the execution of an order that swept resting liquidity:
+  - [x] 1. Replace the generic "Order Filled" notification with a rich interactive **Collision Tree Modal**.
+  - [x] 2. The modal breaks down the execution of an order that swept resting liquidity:
      - **Taker Order Summary:** User, side, total requested quantity, timestamp.
      - **Hierarchical Collision Tree:**
        - Level-by-level list of resting maker limit orders consumed.
@@ -68,16 +68,16 @@ S3-04 [Multi-Symbol Selector] ─┘
        $$\text{VWAP} = \frac{\sum_{i=1}^n (P_i \times Q_i)}{\sum_{i=1}^n Q_i}$$
      - **Slippage Cost Metric:** Difference between top-of-book best price and effective VWAP:
        $$\text{Slippage} = |\text{VWAP} - P_{\text{best}}|$$
-  3. UI Polish:
-     - Built with Tailwind CSS and Radix/shadcn dialog primitives.
+  - [x] 3. UI Polish:
+     - Built with Tailwind CSS and native `<dialog>` (`showModal()`) primitives with light-dismiss and scroll containment.
      - Color-coded: green for buy sweeps, red for sell sweeps.
 - **Files Involved:**
-  - Create: `packages/client/src/components/ExecutionTraceModal.tsx`, `packages/shared/src/types/trace.ts`
-  - Modify: `packages/client/src/store.ts`, `packages/client/src/App.tsx`
+  - [x] Created: `packages/client/src/components/ExecutionTraceModal.tsx`, `packages/shared/src/types/trace.ts`
+  - [x] Modified: `packages/shared/src/types.ts`, `packages/shared/src/index.ts`, `packages/server/src/matching-engine.ts`, `packages/server/src/matching-engine.test.ts`, `packages/client/src/store.ts`, `packages/client/src/components/TradeForm.tsx`, `packages/client/src/App.tsx`, `packages/client/src/index.css`
 - **Acceptance Criteria (Definition of Done):**
-  - [ ] Executing a multi-level market sweep triggers the Collision Tree modal immediately upon receipt of the execution contract.
-  - [ ] Correctly displays each counterparty maker order, queue rank, and partial quantity filled.
-  - [ ] Displays exact mathematical step-by-step VWAP calculation matching backend execution.
+  - [x] Executing a multi-level market sweep triggers the Collision Tree modal immediately upon receipt of the execution contract.
+  - [x] Correctly displays each counterparty maker order, queue rank, and partial quantity filled.
+  - [x] Displays exact mathematical step-by-step VWAP calculation matching backend execution.
 
 ---
 
