@@ -46,6 +46,7 @@ export function createAppRouter(deps: {
 				symbol,
 				bids: book.getTop10Bids(),
 				asks: book.getTop10Asks(),
+				obi: book.getOrderBookImbalance(5),
 				timestamp: Date.now(),
 			};
 			// Symbol-specific room broadcast (FR-04)
@@ -147,6 +148,7 @@ export function createAppRouter(deps: {
 					symbol,
 					bids: book ? book.getTop10Bids() : [],
 					asks: book ? book.getTop10Asks() : [],
+					obi: book ? book.getOrderBookImbalance(5) : undefined,
 					timestamp: Date.now(),
 				};
 			}),

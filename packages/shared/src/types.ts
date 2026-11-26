@@ -39,12 +39,23 @@ export interface PriceHistoryItem {
   symbol?: string;
 }
 
+// ─── OrderBook Imbalance (NR-07 / S3-03) ────────────────
+export interface OBIMetrics {
+  symbol: string;
+  obi: number;          // (V_bid - V_ask) / (V_bid + V_ask) in [-1.0, +1.0]
+  bidVolumeTop5: number;
+  askVolumeTop5: number;
+  levelsUsed: number;   // 5
+  timestamp: number;
+}
+
 // ─── OrderBook Snapshot (sent to clients) ────────────────
 export interface OrderBookSnapshot {
   symbol?: string;
   bids: Order[];
   asks: Order[];
   priceHistory: PriceHistoryItem[];
+  obi?: OBIMetrics;
   timestamp: number;
 }
 
@@ -53,6 +64,7 @@ export interface OrderBookUpdate {
   symbol?: string;
   bids: Order[];
   asks: Order[];
+  obi?: OBIMetrics;
   timestamp: number;
 }
 

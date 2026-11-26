@@ -97,6 +97,7 @@ io.on('connection', (socket) => {
       bids: book ? book.getTop10Bids() : [],
       asks: book ? book.getTop10Asks() : [],
       priceHistory: matchingEngine.getPriceHistory(symbol),
+      obi: book ? book.getOrderBookImbalance(5) : undefined,
       timestamp: Date.now(),
     });
   });
@@ -114,6 +115,7 @@ io.on('connection', (socket) => {
     bids: defaultBook ? defaultBook.getTop10Bids() : [],
     asks: defaultBook ? defaultBook.getTop10Asks() : [],
     priceHistory: matchingEngine.getPriceHistory(defaultSym),
+    obi: defaultBook ? defaultBook.getOrderBookImbalance(5) : undefined,
     timestamp: Date.now(),
   });
 

@@ -641,5 +641,117 @@ describe('Execution Trace & Collision Tree (S3-02 / NR-01)', () => {
     });
 });
 
+describe('S3-03 Order Book Imbalance (OBI)', () => {
+    let book: OrderBook;
+
+    beforeEach(() => {
+        book = new OrderBook('TSLA');
+    });
+
+    it('returns 0 OBI and zero volumes for an empty order book', () => {
+        const metrics = book.getOrderBookImbalance(5);
+        expect(metrics.symbol).toBe('TSLA');
+        expect(metrics.obi).toBe(0);
+        expect(metrics.bidVolumeTop5).toBe(0);
+        expect(metrics.askVolumeTop5).toBe(0);
+        expect(metrics.levelsUsed).toBe(5);
+    });
+
+    it('returns 0 OBI when bid and ask top-5 volumes are equal', () => {
+        book.addOrder({ id: 'b1', userId: 'u1', symbol: 'TSLA', side: 'buy', price: 196.00, quantity: 25, timestamp: 1 });
+        book.addOrder({ id: 'b2', userId: 'u2', symbol: 'TSLA', side: 'buy', price: 195.00, quantity: 25, timestamp: 2 });
+        book.addOrder({ id: 'a1', userId: 'u3', symbol: 'TSLA', side: 'sell', price: 198.00, quantity: 30, timestamp: 3 });
+        book.addOrder({ id: 'a2', userId: 'u4', symbol: 'TSLA', side: 'sell', price: 199.00, quantity: 20, timestamp: 4 });
+
+        const metrics = book.getOrderBookImbalance(5);
+        expect(metrics.bidVolumeTop5).toBe(50);
+        expect(metrics.askVolumeTop5).toBe(50);
+        expect(metrics.obi).toBe(0);
+    });
+
+    it('pushes OBI > 0.5 during a heavy bid burst matching (V_bid - V_ask) / (V_bid + V_ask)', () => {
+        // Bids: 100 + 60 + 40 = 200
+        book.addOrder({ id: 'b1', userId: 'u1', symbol: 'TSLA', side: 'buy', price: 196.50, quantity: 100, timestamp: 1 });
+        book.addOrder({ id: 'b2', userId: 'u2', symbol: 'TSLA', side: 'buy', price: 196.00, quantity: 60, timestamp: 2 });
+        book.addOrder({ id: 'b3', userId: 'u3', symbol: 'TSLA', side: 'buy', price: 195.50, quantity: 40, timestamp: 3 });
+        // Asks: 30 + 20 = 50
+        book.addOrder({ id: 'a1', userId: 'u4', symbol: 'TSLA', side: 'sell', price: 197.50, quantity: 30, timestamp: 4 });
+        book.addOrder({ id: 'a2', userId: 'u5', symbol: 'TSLA', side: 'sell', price: 198.00, quantity: 20, timestamp: 5 });
+
+        const metrics = book.getOrderBookImbalance(5);
+        // (200 - 50) / (200 + 50) = 150 / 250 = 0.6
+        expect(metrics.bidVolumeTop5).toBe(200);
+        expect(metrics.askVolumeTop5).toBe(50);
+        expect(metrics.obi).toBe(0.6);
+        expect(metrics.obi).toBeGreaterThan(0.5);
+    });
+
+    it('drives OBI < -0.5 during a heavy ask burst', () => {
+        // Bids: 20
+        book.addOrder({ id: 'b1', userId: 'u1', symbol: 'TSLA', side: 'buy', price: 196.00, quantity: 20, timestamp: 1 });
+        // Asks: 120 + 60 = 180
+        book.addOrder({ id: 'a1', userId: 'u2', symbol: 'TSLA', side: 'sell', price: 197.50, quantity: 120, timestamp: 2 });
+        book.addOrder({ id: 'a2', userId: 'u3', symbol: 'TSLA', side: 'sell', price: 198.00, quantity: 60, timestamp: 3 });
+
+        const metrics = book.getOrderBookImbalance(5);
+        // (20 - 180) / (20 + 180) = -160 / 200 = -0.8
+        expect(metrics.bidVolumeTop5).toBe(20);
+        expect(metrics.askVolumeTop5).toBe(180);
+        expect(metrics.obi).toBe(-0.8);
+        expect(metrics.obi).toBeLessThan(-0.5);
+    });
+
+    it('excludes depth tiers beyond the top 5 distinct price levels', () => {
+        // 6 distinct bid levels: top 5 have 10 each (sum = 50), 6th deeper level has 1000
+        for (let i = 0; i < 5; i++) {
+            book.addOrder({
+                id: `b-top-${i}`,
+                userId: 'u1',
+                symbol: 'TSLA',
+                side: 'buy',
+                price: 196 - i,
+                quantity: 10,
+                timestamp: i + 1,
+            });
+        }
+        book.addOrder({
+            id: 'b-deep-6',
+            userId: 'u1',
+            symbol: 'TSLA',
+            side: 'buy',
+            price: 190,
+            quantity: 1000,
+            timestamp: 10,
+        });
+
+        // 6 distinct ask levels: top 5 have 10 each (sum = 50), 6th deeper level has 500
+        for (let i = 0; i < 5; i++) {
+            book.addOrder({
+                id: `a-top-${i}`,
+                userId: 'u2',
+                symbol: 'TSLA',
+                side: 'sell',
+                price: 198 + i,
+                quantity: 10,
+                timestamp: 20 + i,
+            });
+        }
+        book.addOrder({
+            id: 'a-deep-6',
+            userId: 'u2',
+            symbol: 'TSLA',
+            side: 'sell',
+            price: 210,
+            quantity: 500,
+            timestamp: 30,
+        });
+
+        const metrics = book.getOrderBookImbalance(5);
+        expect(metrics.bidVolumeTop5).toBe(50);
+        expect(metrics.askVolumeTop5).toBe(50);
+        expect(metrics.obi).toBe(0);
+    });
+});
+
 
 

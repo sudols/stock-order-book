@@ -1,4 +1,4 @@
-import type { Order, DepthLevel } from '@orderbook/shared';
+import type { Order, DepthLevel, OBIMetrics } from '@orderbook/shared';
 
 /**
  * OrderBook — Data-only class (no matching logic).
@@ -156,6 +156,30 @@ export class OrderBook {
     }
 
     return result;
+  }
+
+  /**
+   * Compute Order Book Imbalance (OBI) across the top `maxLevels` depth tiers (NR-07 / S3-03):
+   * OBI = (V_bid - V_ask) / (V_bid + V_ask) in [-1.0, +1.0]
+   */
+  getOrderBookImbalance(maxLevels: number = 5): OBIMetrics {
+    const topBids = this.getDepthLevels('buy', maxLevels);
+    const topAsks = this.getDepthLevels('sell', maxLevels);
+
+    const bidVolumeTop5 = topBids.reduce((sum, lvl) => sum + lvl.quantity, 0);
+    const askVolumeTop5 = topAsks.reduce((sum, lvl) => sum + lvl.quantity, 0);
+
+    const denom = bidVolumeTop5 + askVolumeTop5;
+    const obi = denom === 0 ? 0 : Number(((bidVolumeTop5 - askVolumeTop5) / denom).toFixed(4));
+
+    return {
+      symbol: this.symbol,
+      obi,
+      bidVolumeTop5,
+      askVolumeTop5,
+      levelsUsed: maxLevels,
+      timestamp: Date.now(),
+    };
   }
 
   getSpread(): number | null {
