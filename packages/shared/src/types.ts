@@ -150,3 +150,5 @@ export interface AITutorResponse {
   model: string;
 }
 
+export * from './types/trace.js';
+
