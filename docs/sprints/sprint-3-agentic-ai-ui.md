@@ -81,16 +81,16 @@ S3-04 [Multi-Symbol Selector] ─┘
 
 ---
 
-### Feature Card: `S3-03` — Order Book Imbalance (OBI) Gauge (`NR-07`)
-- **Status:** `[ ] PENDING`
+### Feature Card: [x] `S3-03` — Order Book Imbalance (OBI) Gauge (`NR-07`)
+- **Status:** `[x] COMPLETED`
 - **Owner:** Sameer Bhati (`S24BCAU0106`)
 - **Target Branch:** `feat/S3-03-obi-gauge`
 - **Prerequisites:** `S2-04`
 - **Scope & Implementation Details:**
-  1. Backend computation across top 5 depth tiers:
+  - [x] 1. Backend computation across top 5 depth tiers:
      $$\text{OBI} = \frac{V_{\text{bid}} - V_{\text{ask}}}{V_{\text{bid}} + V_{\text{ask}}} \quad \in [-1.0, +1.0]$$
-  2. Broadcast OBI updates over Socket.io alongside order book depth.
-  3. Frontend Component:
+  - [x] 2. Broadcast OBI updates over Socket.io alongside order book depth.
+  - [x] 3. Frontend Component:
      - Semi-circular speedometer/gauge or dynamic bi-directional pressure bar.
      - Visual zones:
        - $<-0.5$: Strong Selling Pressure (Red)
@@ -98,12 +98,12 @@ S3-04 [Multi-Symbol Selector] ─┘
        - $>+0.5$: Strong Buying Pressure (Green)
      - Smooth animated transition as orders arrive or cancel.
 - **Files Involved:**
-  - Create: `packages/client/src/components/OBIGauge.tsx`
-  - Modify: `packages/server/src/orderbook.ts`, `packages/client/src/store.ts`
+  - [x] Created: `packages/client/src/components/OBIGauge.tsx`
+  - [x] Modified: `packages/shared/src/types.ts`, `packages/server/src/orderbook.ts`, `packages/server/src/routers/app.ts`, `packages/server/src/index.ts`, `packages/server/src/matching-engine.test.ts`, `packages/client/src/store.ts`, `packages/client/src/components/OrderBook.tsx`
 - **Acceptance Criteria (Definition of Done):**
-  - [ ] Submitting a heavy burst of bids visibly pushes OBI gauge into positive green territory ($>+0.5$).
-  - [ ] Submitting asks immediately drives the value negative.
-  - [ ] Calculated value matches mathematical formula precisely.
+  - [x] Submitting a heavy burst of bids visibly pushes OBI gauge into positive green territory ($>+0.5$).
+  - [x] Submitting asks immediately drives the value negative.
+  - [x] Calculated value matches mathematical formula precisely.
 
 ---
 
