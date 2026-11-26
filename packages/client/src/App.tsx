@@ -7,6 +7,7 @@ import { AuthGate } from './components/AuthGate';
 import { OrderBookView } from './components/OrderBook';
 import { TradeForm } from './components/TradeForm';
 import { AITutorDrawer } from './components/AITutorDrawer';
+import { ExecutionTraceModal } from './components/ExecutionTraceModal';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -127,6 +128,9 @@ export default function App() {
 
 			{/* Agentic AI Market Microstructure Tutor (NR-02) */}
 			<AITutorDrawer />
+
+			{/* "Glass-Box" Execution Trace Collision Tree Modal (NR-01 / S3-02) */}
+			<ExecutionTraceModal />
 		</div>
 	);
 }

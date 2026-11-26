@@ -1,6 +1,13 @@
 import { create } from 'zustand';
 import { io, Socket } from 'socket.io-client';
-import type { Order, OrderBookSnapshot, OrderBookUpdate, Portfolio, PriceHistoryItem } from '@orderbook/shared';
+import type {
+	ExecutionTrace,
+	Order,
+	OrderBookSnapshot,
+	OrderBookUpdate,
+	Portfolio,
+	PriceHistoryItem,
+} from '@orderbook/shared';
 import type { User } from 'firebase/auth';
 import { API_URL } from './trpc';
 
@@ -27,6 +34,12 @@ interface AppState {
 	// ── UI ─────────────────────────────────
 	error: string | null;
 	setError: (e: string | null) => void;
+
+	// ── Execution Trace (NR-01 / S3-02) ────
+	activeExecutionTrace: ExecutionTrace | null;
+	executionTraceHistory: ExecutionTrace[];
+	setActiveExecutionTrace: (trace: ExecutionTrace | null) => void;
+	addExecutionTrace: (trace: ExecutionTrace) => void;
 }
 
 export const useStore = create<AppState>((set, get) => ({
@@ -101,4 +114,13 @@ export const useStore = create<AppState>((set, get) => ({
 	// UI
 	error: null,
 	setError: (error) => set({ error }),
+
+	// Execution Trace
+	activeExecutionTrace: null,
+	executionTraceHistory: [],
+	setActiveExecutionTrace: (activeExecutionTrace) => set({ activeExecutionTrace }),
+	addExecutionTrace: (trace) =>
+		set((state) => ({
+			executionTraceHistory: [trace, ...state.executionTraceHistory].slice(0, 20),
+		})),
 }));

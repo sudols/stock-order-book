@@ -1,8 +1,8 @@
 import { useState } from 'react';
+import { GitBranch } from 'lucide-react';
 import { useStore } from '../store';
 import { trpc } from '../trpc';
 import { Alert, AlertDescription } from '@/components/ui/alert';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -14,6 +14,9 @@ export function TradeForm() {
 	const portfolio = useStore((s) => s.portfolio);
 	const setPortfolio = useStore((s) => s.setPortfolio);
 	const setError = useStore((s) => s.setError);
+	const setActiveExecutionTrace = useStore((s) => s.setActiveExecutionTrace);
+	const addExecutionTrace = useStore((s) => s.addExecutionTrace);
+	const lastTrace = useStore((s) => s.executionTraceHistory[0] ?? null);
 
 	const [side, setSide] = useState<'buy' | 'sell'>('buy');
 	const [price, setPrice] = useState('');
@@ -43,10 +46,17 @@ export function TradeForm() {
 				setError(result.error);
 			} else if ('success' in result && result.success) {
 				const trades = result.success.trades;
+				const trace = result.success.executionTrace;
 				if (trades.length > 0) {
+					const totalQty = trades.reduce((s: number, t: { quantity: number }) => s + t.quantity, 0);
+					const avgPrice = trace ? trace.vwap : trades[0].price;
 					setFeedback(
-						`${trades.length} trade(s) executed - ${trades.reduce((s: number, t: { quantity: number }) => s + t.quantity, 0)} shares @ $${trades[0].price.toFixed(2)}`,
+						`${trades.length} trade(s) executed - ${totalQty} shares @ $${avgPrice.toFixed(2)} VWAP`,
 					);
+					if (trace) {
+						addExecutionTrace(trace);
+						setActiveExecutionTrace(trace);
+					}
 				} else {
 					setFeedback('Order placed on the book');
 				}
@@ -142,8 +152,35 @@ export function TradeForm() {
 
 				{feedback && (
 					<Alert>
-						<AlertDescription>{feedback}</AlertDescription>
+						<AlertDescription className="flex flex-col gap-2">
+							<span>{feedback}</span>
+							{lastTrace && (
+								<Button
+									type="button"
+									variant="outline"
+									size="sm"
+									onClick={() => setActiveExecutionTrace(lastTrace)}
+									className="w-fit gap-1.5"
+								>
+									<GitBranch className="h-3.5 w-3.5" aria-hidden="true" />
+									Inspect Execution Trace
+								</Button>
+							)}
+						</AlertDescription>
 					</Alert>
+				)}
+
+				{!feedback && lastTrace && (
+					<Button
+						type="button"
+						variant="outline"
+						size="sm"
+						onClick={() => setActiveExecutionTrace(lastTrace)}
+						className="w-full gap-1.5"
+					>
+						<GitBranch className="h-3.5 w-3.5" aria-hidden="true" />
+						Inspect Last Execution Trace ({lastTrace.filledQuantity} {lastTrace.symbol})
+					</Button>
 				)}
 
 				{portfolio && (
