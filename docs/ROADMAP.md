@@ -11,7 +11,7 @@
 Sprint 1 (Weeks 1-3)  ──► In-Memory Matching Engine & Dual Engine Benchmarks    [✅ COMPLETED]
 Sprint 2 (Weeks 4-6)  ──► 3NF PostgreSQL Schema, Settlement & Multi-Symbol Engine [✅ COMPLETED]
 Sprint 3 (Weeks 7-9)  ──► Tool-Calling Agentic AI Tutor & Execution Trace Modal  [✅ COMPLETED]
-Sprint 4 (Weeks 10-12) ──► WAL Crash Recovery, Time-Travel Replay & Telemetry     [🚧 IN PROGRESS]
+Sprint 4 (Weeks 10-12) ──► WAL Crash Recovery, Time-Travel Replay & Telemetry     [✅ COMPLETED]
 ```
 
 ---
@@ -65,7 +65,7 @@ Sprint 4 (Weeks 10-12) ──► WAL Crash Recovery, Time-Travel Replay & Teleme
 
 ---
 
-### Sprint 4: Durability, Telemetry & Concurrency Lab (Weeks 10–12) — ⏳ UPCOMING
+### Sprint 4: Durability, Telemetry & Concurrency Lab (Weeks 10–12) — ✅ COMPLETED
 *Detailed specs:* [docs/sprints/sprint-4-durability-telemetry.md](sprints/sprint-4-durability-telemetry.md)
 
 | Feature ID | Feature Name | Assignee | Target Branch | Status |
@@ -74,7 +74,7 @@ Sprint 4 (Weeks 10-12) ──► WAL Crash Recovery, Time-Travel Replay & Teleme
 | `S4-02` | Deterministic Time-Travel Replay ("Flight Recorder") (`NR-03`) | Sameer Bhati | `feat/S4-02-time-travel-replay` | `[x]` |
 | `S4-03` | Dual-Engine Latency Telemetry Cockpit (`NR-04`) | Apoorva Pandey | `feat/S4-03-latency-telemetry` | `[x]` |
 | `S4-04` | Concurrency & Lock Contention Student Lab Scenarios (`NR-08`) | Apoorva / Sameer | `feat/S4-04-concurrency-lab` | `[x]` |
-| `S4-05` | Engine Modifiability, Latency & Microstructure Sandbox UI (`NR-08` UI) | Sameer / Apoorva | `feat/S4-05-engine-sandbox-ui` | `[ ]` |
+| `S4-05` | Engine Modifiability, Latency & Microstructure Sandbox UI (`NR-08` UI) | Sameer / Apoorva | `feat/S4-05-engine-sandbox-ui` | `[x]` |
 
 ---
 

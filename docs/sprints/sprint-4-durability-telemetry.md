@@ -1,6 +1,6 @@
 # 🛡️ Sprint 4: Durability, WAL Crash Recovery & Concurrency Laboratory
 
-> **Sprint Status:** ⏳ **UPCOMING (Weeks 10–12)**  
+> **Sprint Status:** ✅ **COMPLETED (Weeks 10–12)**  
 > **Primary Goal:** Prove zero-loss crash durability via automated PostgreSQL Write-Ahead Log (WAL) event replay, provide tick-by-tick time travel playback, and conduct live student concurrency benchmarks.  
 > **Master Spec Reference:** [GLASS_BOX_PROJECT_SPECIFICATION.md#6-interactive-laboratory-scenarios--evaluation-plan](../GLASS_BOX_PROJECT_SPECIFICATION.md)
 
@@ -111,36 +111,36 @@ S4-01 [WAL Crash Recovery] ──► S4-02 [Time-Travel Replay]
 
 ---
 
-### Feature Card: `S4-05` — Engine Modifiability, Latency Injection & Microstructure Sandbox UI (`NR-08` UI)
-- **Status:** `[ ] PENDING`
+### Feature Card: [x] `S4-05` — Engine Modifiability, Latency Injection & Microstructure Sandbox UI (`NR-08` UI)
+- **Status:** `[x] COMPLETED`
 - **Owner:** Sameer Bhati (`S24BCAU0106`) / Apoorva Pandey (`S24BCAU0120`)
 - **Target Branch:** `feat/S4-05-engine-sandbox-ui`
 - **Prerequisites:** `S1-02`, `S2-04`, `S4-03`
 - **Scope & Implementation Details:**
-  1. Modular Data Structure Composer:
-     - Independent configuration of Price Level Index (Red-Black Tree, Binary Search Array, Min/Max Binary Heap, Naive Array) and Intra-Price Queue (Doubly-Linked List, Ring Buffer, Array Slice).
-     - Live state migration preserving price-time FIFO queue rank.
-     - Visual architecture inspector rendering tree/queue schematics with Big-O complexity tables.
-  2. Synthetic Latency & Wire Delay Laboratory:
-     - Configurable network wire latency slider (0ms to 250ms).
-     - Gaussian/uniform stochastic jitter simulating out-of-order packet arrival.
-     - Asymmetric IEX-style "Speed Bump" (350µs / 10ms delay on aggressive market orders).
-     - Simulated disk I/O commit stall (5ms to 50ms fsync delay).
-  3. Fine-Grained Institutional Microstructure Rules ("Small Engine Things"):
-     - Self-Trade Prevention (STP) policies: `CANCEL_NEWEST`, `CANCEL_OLDEST`, `DECREMENT_AND_CANCEL`, `ALLOW`.
-     - Auction Modes: Continuous Double Auction (CDA) vs Frequent Batch Auction (FBA / discrete time equilibrium clearing).
-     - Advanced Execution Flags: `IOC` (Immediate-Or-Cancel), `FOK` (Fill-Or-Kill), `POST_ONLY` (Maker-Only), and `Iceberg Orders` (hidden liquidity reserve).
-     - Cancellation throttling and anti-spoofing penalties.
-  4. Market Parameters & Traffic Generator:
-     - Sliders for tick size (₹0.01 to ₹5.00), lot sizes, and circuit breaker bands.
-     - Interactive laboratory scenarios: "Latency Arbitrage Race" (Fast Bot vs Slow Trader), "Spoofing / Cancel Flood", and "Flash Crash Sweeps".
+  - [x] 1. Modular Data Structure Composer:
+    - Independent configuration of Price Level Index (Red-Black Tree, Binary Search Array, Min/Max Binary Heap, Naive Array) and Intra-Price Queue (Doubly-Linked List, Ring Buffer, Array Slice).
+    - Live state migration preserving price-time FIFO queue rank.
+    - Visual architecture inspector rendering tree/queue schematics with Big-O complexity tables.
+  - [x] 2. Synthetic Latency & Wire Delay Laboratory:
+    - Configurable network wire latency slider (0ms to 250ms).
+    - Gaussian/uniform stochastic jitter simulating out-of-order packet arrival.
+    - Asymmetric IEX-style "Speed Bump" (350µs / 10ms delay on aggressive market orders).
+    - Simulated disk I/O commit stall (5ms to 50ms fsync delay).
+  - [x] 3. Fine-Grained Institutional Microstructure Rules ("Small Engine Things"):
+    - Self-Trade Prevention (STP) policies: `CANCEL_NEWEST`, `CANCEL_OLDEST`, `DECREMENT_AND_CANCEL`, `ALLOW`.
+    - Auction Modes: Continuous Double Auction (CDA) vs Frequent Batch Auction (FBA / discrete time equilibrium clearing).
+    - Advanced Execution Flags: `IOC` (Immediate-Or-Cancel), `FOK` (Fill-Or-Kill), `POST_ONLY` (Maker-Only), and `Iceberg Orders` (hidden liquidity reserve).
+    - Cancellation throttling and anti-spoofing penalties.
+  - [x] 4. Market Parameters & Traffic Generator:
+    - Sliders for tick size (₹0.01 to ₹5.00), lot sizes, and circuit breaker bands.
+    - Interactive laboratory scenarios: "Latency Arbitrage Race" (Fast Bot vs Slow Trader), "Spoofing / Cancel Flood", and "Flash Crash Sweeps".
 - **Files Involved:**
-  - Create: `packages/shared/src/types/engine-lab.ts`, `packages/server/src/services/latency-middleware.ts`, `packages/server/src/services/modular-orderbook.ts`, `packages/server/src/services/microstructure-policy.ts`, `packages/server/src/routers/engine-lab.ts`, `packages/client/src/components/engine-lab/EngineLabModal.tsx`, `packages/client/src/components/engine-lab/DataStructureVisualizer.tsx`
-  - Modify: `packages/client/src/App.tsx`, `packages/client/src/store.ts`, `packages/server/src/index.ts`
+  - [x] Created: `packages/shared/src/types/engine-lab.ts`, `packages/server/src/services/latency-middleware.ts`, `packages/server/src/services/modular-orderbook.ts`, `packages/server/src/services/microstructure-policy.ts`, `packages/server/src/routers/engine-lab.ts`, `packages/server/src/services/engine-lab.test.ts`, `packages/client/src/components/engine-lab/EngineLabModal.tsx`, `packages/client/src/components/engine-lab/DataStructureVisualizer.tsx`
+  - [x] Modified: `packages/shared/src/types.ts`, `packages/shared/src/index.ts`, `packages/server/src/matching-engine.ts`, `packages/server/src/routers/app.ts`, `packages/client/src/App.tsx`, `packages/client/src/store.ts`, `packages/client/src/components/OrderBook.tsx`, `packages/client/src/components/TradeForm.tsx`
 - **Acceptance Criteria (Definition of Done):**
-  - [ ] Can hot-swap price index between Red-Black Tree, Binary Search Array, and Naive Array with zero dropped resting orders.
-  - [ ] Injecting 100ms wire delay visibly delays order execution receipt by 100ms in the UI.
-  - [ ] Enabling IEX Speed Bump prevents fast bot from front-running slow trader in the Latency Arbitrage lab.
-  - [ ] Self-Trade Prevention correctly blocks wash trades under `CANCEL_NEWEST` and `CANCEL_OLDEST`.
-  - [ ] Changing tick size instantly clusters the active order book depth ladder into updated tick increments.
+  - [x] Can hot-swap price index between Red-Black Tree, Binary Search Array, and Naive Array with zero dropped resting orders.
+  - [x] Injecting 100ms wire delay visibly delays order execution receipt by 100ms in the UI.
+  - [x] Enabling IEX Speed Bump prevents fast bot from front-running slow trader in the Latency Arbitrage lab.
+  - [x] Self-Trade Prevention correctly blocks wash trades under `CANCEL_NEWEST` and `CANCEL_OLDEST`.
+  - [x] Changing tick size instantly clusters the active order book depth ladder into updated tick increments.
 
