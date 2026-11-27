@@ -11,7 +11,7 @@
 Sprint 1 (Weeks 1-3)  ──► In-Memory Matching Engine & Dual Engine Benchmarks    [✅ COMPLETED]
 Sprint 2 (Weeks 4-6)  ──► 3NF PostgreSQL Schema, Settlement & Multi-Symbol Engine [✅ COMPLETED]
 Sprint 3 (Weeks 7-9)  ──► Tool-Calling Agentic AI Tutor & Execution Trace Modal  [✅ COMPLETED]
-Sprint 4 (Weeks 10-12) ──► WAL Crash Recovery, Time-Travel Replay & Telemetry     [⏳ UPCOMING]
+Sprint 4 (Weeks 10-12) ──► WAL Crash Recovery, Time-Travel Replay & Telemetry     [🚧 IN PROGRESS]
 ```
 
 ---
@@ -70,7 +70,7 @@ Sprint 4 (Weeks 10-12) ──► WAL Crash Recovery, Time-Travel Replay & Teleme
 
 | Feature ID | Feature Name | Assignee | Target Branch | Status |
 | :--- | :--- | :--- | :--- | :---: |
-| `S4-01` | Automated Write-Ahead Log (WAL) Crash Recovery (`NR-06`) | Apoorva Pandey | `feat/S4-01-wal-crash-recovery` | `[ ]` |
+| `S4-01` | Automated Write-Ahead Log (WAL) Crash Recovery (`NR-06`) | Apoorva Pandey | `feat/S4-01-wal-crash-recovery` | `[x]` |
 | `S4-02` | Deterministic Time-Travel Replay ("Flight Recorder") (`NR-03`) | Sameer Bhati | `feat/S4-02-time-travel-replay` | `[ ]` |
 | `S4-03` | Dual-Engine Latency Telemetry Cockpit (`NR-04`) | Apoorva Pandey | `feat/S4-03-latency-telemetry` | `[ ]` |
 | `S4-04` | Concurrency & Lock Contention Student Lab Scenarios (`NR-08`) | Apoorva / Sameer | `feat/S4-04-concurrency-lab` | `[ ]` |

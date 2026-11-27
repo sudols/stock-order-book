@@ -20,26 +20,26 @@ S4-01 [WAL Crash Recovery] ──► S4-02 [Time-Travel Replay]
 
 ---
 
-### Feature Card: `S4-01` — Automated Write-Ahead Log (WAL) Crash Recovery (`NR-06`)
-- **Status:** `[ ] PENDING`
+### Feature Card: [x] `S4-01` — Automated Write-Ahead Log (WAL) Crash Recovery (`NR-06`)
+- **Status:** `[x] COMPLETED`
 - **Owner:** Apoorva Pandey (`S24BCAU0120`)
 - **Target Branch:** `feat/S4-01-wal-crash-recovery`
 - **Prerequisites:** `S2-02`, `S2-05`
 - **Scope & Implementation Details:**
-  1. Append-Only Persistence Stream:
-     - Every order placement, execution match, and cancellation event is persisted to `market_events_wal` with a monotonic `sequence_no`.
-  2. Startup Recovery Routine:
-     - On server process boot, check latest in-memory sequence vs. highest `sequence_no` in PostgreSQL.
-     - Replay unapplied events sequentially back into RAM order book queues.
-  3. Crash Simulation Lab Endpoint:
-     - `POST /api/test/simulate-crash`: Sends `SIGKILL` (`kill -9`) or terminates engine process during active order bursts.
-     - On container/process reboot, verify automated recovery reconstructs 100% of the active queue state with 0 lost trades.
+  - [x] 1. Append-Only Persistence Stream:
+    - Every order placement, execution match, and cancellation event is persisted to `market_events_wal` with a monotonic `sequence_no`.
+  - [x] 2. Startup Recovery Routine:
+    - On server process boot, check latest in-memory sequence vs. highest `sequence_no` in PostgreSQL.
+    - Replay unapplied events sequentially back into RAM order book queues.
+  - [x] 3. Crash Simulation Lab Endpoint:
+    - `POST /api/test/simulate-crash`: Sends `SIGKILL` (`kill -9`) or terminates engine process during active order bursts.
+    - On container/process reboot, verify automated recovery reconstructs 100% of the active queue state with 0 lost trades.
 - **Files Involved:**
-  - Create: `packages/server/src/services/wal-recovery.ts`, `packages/server/src/services/wal-recovery.test.ts`
-  - Modify: `packages/server/src/index.ts`
+  - [x] Created: `packages/server/src/services/wal-recovery.ts`, `packages/server/src/services/wal-recovery.test.ts`, `packages/shared/src/types/wal.ts`
+  - [x] Modified: `packages/server/src/index.ts`, `packages/server/src/matching-engine.ts`, `packages/shared/src/types.ts`, `packages/shared/src/index.ts`
 - **Acceptance Criteria (Definition of Done):**
-  - [ ] Replaying 10,000 synthetic events restores exact book state and prices.
-  - [ ] Force killing the process mid-burst results in 0 lost trades and 0 balance discrepancy after reboot.
+  - [x] Replaying 10,000 synthetic events restores exact book state and prices.
+  - [x] Force killing the process mid-burst results in 0 lost trades and 0 balance discrepancy after reboot.
 
 ---
 
