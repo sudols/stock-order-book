@@ -177,4 +177,5 @@ export interface AITutorResponse {
 }
 
 export * from './types/trace.js';
+export * from './types/wal.js';
 

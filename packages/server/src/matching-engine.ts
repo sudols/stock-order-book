@@ -10,11 +10,13 @@ import {
 	type CollisionTier,
 	type ExecutionTrace,
 	type SupportedSymbol,
+	type WalMatchPayload,
 	DEFAULT_MARKET_PARAMS,
 	SUPPORTED_SYMBOLS,
 } from '@orderbook/shared';
 import { OrderBook } from './orderbook.js';
 import type { PortfolioManager, SettlementResult } from './portfolio-manager.js';
+import type { WalEventInput, WalRecoveryService } from './services/wal-recovery.js';
 
 function formatMakerAlias(userId: string): string {
 	if (userId === 'mock-market-maker-bot' || userId.startsWith('sim-')) {
@@ -142,6 +144,7 @@ export class MatchingEngine {
 		booksOrBook?: OrderBook | Map<string, OrderBook> | Record<string, OrderBook>,
 		private portfolioManager?: PortfolioManager,
 		params?: Map<string, MarketParams> | Record<string, MarketParams>,
+		private walService?: WalRecoveryService,
 	) {
 		// 1. Initialize Market Parameters
 		if (params) {
@@ -179,6 +182,28 @@ export class MatchingEngine {
 				this.orderBooks.set(sym, new OrderBook(sym));
 			}
 			this.defaultSymbol = 'TCS';
+		}
+	}
+
+	/**
+	 * Attach or replace the Write-Ahead Log recovery service (NR-06 / S4-01).
+	 */
+	public setWalService(walService: WalRecoveryService | undefined): void {
+		this.walService = walService;
+	}
+
+	/**
+	 * Replay a historical/WAL trade record into recentTrades, LTP, and priceHistory
+	 * without triggering external trade broadcasts or WAL re-writes.
+	 */
+	public replayTradeRecord(symbol: string, trade: Trade, emit: boolean = false): void {
+		const existing = this.recentTrades.get(symbol) ?? [];
+		const updated = [trade, ...existing].slice(0, MAX_RECENT_TRADES_PER_SYMBOL);
+		this.recentTrades.set(symbol, updated);
+		this.lastTradedPrices.set(symbol, trade.price);
+		this.recordTradePrice(symbol, trade.price);
+		if (emit) {
+			this.onTradeExecuted?.(trade, symbol);
 		}
 	}
 
@@ -599,6 +624,7 @@ export class MatchingEngine {
 
 		const rollbackStack: RestingRollbackItem[] = [];
 		const trades: Trade[] = [];
+		const walMatchRecords: WalMatchPayload[] = [];
 		const traceRecorder = new ExecutionTraceRecorder();
 		let remainingQty = order.quantity;
 
@@ -642,6 +668,15 @@ export class MatchingEngine {
 			traceRecorder.record(trade, opposite, makerRemainingAfter);
 			trades.push(trade);
 			remainingQty -= tradeQty;
+
+			walMatchRecords.push({
+				trade,
+				makerOrderId: opposite.id,
+				takerOrderId: order.id,
+				makerRemainingAfter,
+				takerRemainingAfter: remainingQty,
+				takerSide: order.side,
+			});
 
 			if (opposite.quantity === tradeQty) {
 				book.removeOrder(opposite.id);
@@ -691,8 +726,9 @@ export class MatchingEngine {
 		);
 
 		// Remaining quantity rests on the book (limit orders only)
+		let restingOrder: Order | null = null;
 		if (remainingQty > 0 && !isMarket) {
-			const restingOrder: Order = { ...order, symbol, quantity: remainingQty };
+			restingOrder = { ...order, symbol, quantity: remainingQty };
 			book.addOrder(restingOrder);
 
 			if (this.portfolioManager) {
@@ -703,21 +739,41 @@ export class MatchingEngine {
 					return { error: err.message || 'Failed to lock funds for resting order' };
 				}
 			}
+		}
 
-			return {
-				success: {
-					trades,
-					remainingOrder: restingOrder,
-					settlement,
-					...(executionTrace ? { executionTrace } : {}),
+		// ── Persist Write-Ahead Log (WAL) Events (NR-06 / S4-01) ──
+		if (this.walService) {
+			const walEvents: WalEventInput[] = [
+				{
+					symbolId: symbol,
+					eventType: 'ORDER_PLACED',
+					payload: {
+						order: { ...order, symbol },
+						resting: trades.length === 0 && restingOrder !== null,
+					},
 				},
-			};
+			];
+
+			for (let i = 0; i < walMatchRecords.length; i++) {
+				const rec = walMatchRecords[i];
+				const isLastMatch = i === walMatchRecords.length - 1;
+				walEvents.push({
+					symbolId: symbol,
+					eventType: 'MATCH',
+					payload: {
+						...rec,
+						...(isLastMatch && restingOrder ? { restRemainingTaker: restingOrder } : {}),
+					},
+				});
+			}
+
+			await this.walService.appendEvents(walEvents);
 		}
 
 		return {
 			success: {
 				trades,
-				remainingOrder: null,
+				remainingOrder: restingOrder,
 				settlement,
 				...(executionTrace ? { executionTrace } : {}),
 			},
@@ -753,11 +809,29 @@ export class MatchingEngine {
 	/** Asynchronously cancel order and release locked funds */
 	async cancelOrderAsync(orderId: string, userId: string, symbol?: string): Promise<Result<Order>> {
 		const result = this.cancelOrder(orderId, userId, symbol);
-		if ('success' in result && result.success && this.portfolioManager) {
-			try {
-				await this.portfolioManager.unlockFundsForOrder(result.success);
-			} catch (err: any) {
-				console.warn('Failed to unlock funds on order cancellation:', err);
+		if ('success' in result && result.success) {
+			if (this.portfolioManager) {
+				try {
+					await this.portfolioManager.unlockFundsForOrder(result.success);
+				} catch (err: any) {
+					console.warn('Failed to unlock funds on order cancellation:', err);
+				}
+			}
+
+			if (this.walService) {
+				const resolvedSymbol = result.success.symbol || symbol || this.defaultSymbol;
+				await this.walService.appendEvent({
+					symbolId: resolvedSymbol,
+					eventType: 'CANCEL',
+					payload: {
+						orderId: result.success.id,
+						userId: result.success.userId,
+						symbol: resolvedSymbol,
+						price: result.success.price,
+						side: result.success.side,
+						cancelledQuantity: result.success.quantity,
+					},
+				});
 			}
 		}
 		return result;

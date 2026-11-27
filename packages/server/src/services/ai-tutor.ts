@@ -592,6 +592,7 @@ export class AITutorService {
         tradeCount: rows.length,
         openPrice,
         closePrice,
+        currentPrice: closePrice,
         deltaPrice,
         deltaPct,
         highPrice: maxPrice,

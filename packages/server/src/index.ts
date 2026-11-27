@@ -12,6 +12,7 @@ import { createAppRouter } from './routers/app.js';
 import { startMarketMaker } from './market-maker.js';
 import { ledgerService } from './services/ledger.js';
 import { initializeAITutorService } from './services/ai-tutor.js';
+import { walRecoveryService } from './services/wal-recovery.js';
 import rateLimit from 'express-rate-limit';
 
 const PORT = Number(process.env.PORT) || 3001;
@@ -23,7 +24,7 @@ for (const sym of SUPPORTED_SYMBOLS) {
 }
 
 const portfolioManager = new PortfolioManager();
-const matchingEngine = new MatchingEngine(books, portfolioManager);
+const matchingEngine = new MatchingEngine(books, portfolioManager, undefined, walRecoveryService);
 const aiTutorService = initializeAITutorService(matchingEngine);
 
 // ── Express + HTTP server ────────────────────────────────
@@ -209,15 +210,74 @@ app.get('/api/audit/verify-ledger', async (_req, res) => {
   }
 });
 
-// ── Start ────────────────────────────────────────────────
-server.listen(PORT, () => {
-  console.log(`Server listening on http://localhost:${PORT}`);
-  console.log(`   tRPC  → http://localhost:${PORT}/trpc`);
-  console.log(`   WS    → ws://localhost:${PORT}`);
+// ── WAL Status & Crash Simulation Lab Endpoints (NR-06 / S4-01) ─
+app.get('/api/wal/status', async (_req, res) => {
+  try {
+    const latestDbSequenceNo = await walRecoveryService.getLatestSequenceNo();
+    const bookSizes: Record<string, number> = {};
+    for (const [sym, book] of matchingEngine.getAllOrderBooks().entries()) {
+      bookSizes[sym] = book.size;
+    }
+    res.status(200).json({
+      lastAppliedSequenceNo: walRecoveryService.getLastAppliedSequenceNo(),
+      latestDbSequenceNo,
+      inSync: walRecoveryService.getLastAppliedSequenceNo() >= latestDbSequenceNo,
+      bookSizes,
+    });
+  } catch (err: any) {
+    res.status(500).json({ error: 'Failed to query WAL status', details: err?.message || String(err) });
+  }
+});
+
+app.post('/api/test/simulate-crash', async (req, res) => {
+  const mode = req.body?.mode === 'soft_crash' ? 'soft_crash' : 'sigkill';
+  console.warn(`[WAL-LAB] 💥 Simulated crash triggered (mode=${mode}, pid=${process.pid})`);
+
+  if (mode === 'soft_crash') {
+    try {
+      matchingEngine.clearAll();
+      walRecoveryService.setLastAppliedSequenceNo(0);
+      const recovery = await walRecoveryService.recoverFromWal(matchingEngine);
+      return res.status(200).json({ status: 'recovered', mode, recovery });
+    } catch (err: any) {
+      return res.status(500).json({ error: 'Soft crash recovery failed', details: err?.message || String(err) });
+    }
+  }
+
+  res.status(202).json({
+    status: 'terminating',
+    signal: 'SIGKILL',
+    pid: process.pid,
+    lastSequenceNo: walRecoveryService.getLastAppliedSequenceNo(),
+  });
 
   setTimeout(() => {
-    startMarketMaker(`http://localhost:${PORT}/trpc`).catch((err) => {
-      console.error('Failed to start inline market maker:', err);
-    });
-  }, 1000);
+    process.kill(process.pid, 'SIGKILL');
+  }, 25);
 });
+
+// ── Start & Automated WAL Boot Recovery ──────────────────
+async function bootstrap() {
+  try {
+    const report = await walRecoveryService.recoverFromWal(matchingEngine);
+    console.log(
+      `[WAL] Boot recovery complete: replayed ${report.recoveredCount} events (seq ${report.previousSequenceNo} -> ${report.latestSequenceNo}) in ${report.durationMs}ms`,
+    );
+  } catch (err) {
+    console.warn('[WAL] Boot recovery skipped or failed (continuing with empty RAM books):', err);
+  }
+
+  server.listen(PORT, () => {
+    console.log(`Server listening on http://localhost:${PORT}`);
+    console.log(`   tRPC  → http://localhost:${PORT}/trpc`);
+    console.log(`   WS    → ws://localhost:${PORT}`);
+
+    setTimeout(() => {
+      startMarketMaker(`http://localhost:${PORT}/trpc`).catch((err) => {
+        console.error('Failed to start inline market maker:', err);
+      });
+    }, 1000);
+  });
+}
+
+bootstrap();
