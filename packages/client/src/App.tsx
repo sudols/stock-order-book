@@ -11,6 +11,7 @@ import { AITutorDrawer } from './components/AITutorDrawer';
 import { ExecutionTraceModal } from './components/ExecutionTraceModal';
 import { TimeTravelScrubber } from './components/TimeTravelScrubber';
 import { LatencyCockpit } from './components/LatencyCockpit';
+import { EngineLabModal } from './components/engine-lab/EngineLabModal';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -25,6 +26,7 @@ export default function App() {
 	const error = useStore((s) => s.error);
 	const setError = useStore((s) => s.setError);
 	const isPlaybackMode = useStore((s) => s.isPlaybackMode);
+	const setEngineLabOpen = useStore((s) => s.setEngineLabOpen);
 
 	useEffect(() => {
 		if (!auth) return;
@@ -102,6 +104,13 @@ export default function App() {
 							{user.email ?? user.uid}
 						</span>
 						<Button
+							variant="outline"
+							size="sm"
+							onClick={() => setEngineLabOpen(true)}
+						>
+							Engine Lab
+						</Button>
+						<Button
 							variant="secondary"
 							size="sm"
 							onClick={async () => {
@@ -169,6 +178,9 @@ export default function App() {
 
 			{/* "Glass-Box" Execution Trace Collision Tree Modal (NR-01 / S3-02) */}
 			<ExecutionTraceModal />
+
+			{/* Engine Modifiability & Microstructure Sandbox Modal (NR-08 / S4-05) */}
+			<EngineLabModal />
 		</div>
 	);
 }

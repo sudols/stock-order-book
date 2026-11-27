@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { GitBranch, ShieldAlert } from 'lucide-react';
-import { DEFAULT_MARKET_PARAMS } from '@orderbook/shared';
+import { DEFAULT_MARKET_PARAMS, type ExecutionFlag } from '@orderbook/shared';
 import { useStore } from '../store';
 import { trpc } from '../trpc';
 import { formatInstrumentPrice, getCurrencySymbol } from '../lib/format';
@@ -37,8 +37,12 @@ export function TradeForm() {
 	const [side, setSide] = useState<'buy' | 'sell'>('buy');
 	const [price, setPrice] = useState('');
 	const [quantity, setQuantity] = useState('');
+	const [execFlag, setExecFlag] = useState<ExecutionFlag>('GTC');
+	const [displayQuantity, setDisplayQuantity] = useState('');
 	const [loading, setLoading] = useState(false);
 	const [feedback, setFeedback] = useState<string | null>(null);
+	const lastOrderReceiptMs = useStore((s) => s.lastOrderReceiptMs);
+	const setLastOrderReceiptMs = useStore((s) => s.setLastOrderReceiptMs);
 
 	useEffect(() => {
 		setPrice('');
@@ -56,13 +60,20 @@ export function TradeForm() {
 
 		try {
 			const token = await user.getIdToken();
+			const sendStart = performance.now();
 			const result = await trpc.placeOrder.mutate({
 				token,
 				symbol: activeSymbol,
 				side,
 				price: parseFloat(price),
 				quantity: parseInt(quantity, 10),
+				execFlag,
+				...(execFlag === 'ICEBERG' && parseInt(displayQuantity, 10) > 0
+					? { displayQuantity: parseInt(displayQuantity, 10) }
+					: {}),
 			});
+			const receiptMs = Number((performance.now() - sendStart).toFixed(1));
+			setLastOrderReceiptMs(receiptMs);
 
 			if ('error' in result && result.error) {
 				setError(result.error);
@@ -189,6 +200,38 @@ export function TradeForm() {
 						/>
 					</div>
 
+					<div className="grid grid-cols-2 gap-2">
+						<div className="space-y-1">
+							<Label htmlFor="exec-flag" className="text-xs">Execution Flag</Label>
+							<select
+								id="exec-flag"
+								value={execFlag}
+								onChange={(e) => setExecFlag(e.target.value as ExecutionFlag)}
+								className="h-9 w-full rounded-md border bg-background px-2 text-xs font-mono"
+							>
+								<option value="GTC">GTC (Standard)</option>
+								<option value="IOC">IOC (Immediate/Cancel)</option>
+								<option value="FOK">FOK (Fill-or-Kill)</option>
+								<option value="POST_ONLY">POST_ONLY (Maker)</option>
+								<option value="ICEBERG">ICEBERG (Hidden)</option>
+							</select>
+						</div>
+						{execFlag === 'ICEBERG' && (
+							<div className="space-y-1">
+								<Label htmlFor="display-qty" className="text-xs">Display Qty</Label>
+								<Input
+									id="display-qty"
+									type="number"
+									min={1}
+									value={displayQuantity}
+									onChange={(e) => setDisplayQuantity(e.target.value)}
+									placeholder="10"
+									className="h-9 font-mono text-xs"
+								/>
+							</div>
+						)}
+					</div>
+
 					{price && quantity && (
 						<p className="px-1 text-xs text-muted-foreground">
 							Total:{' '}
@@ -212,6 +255,13 @@ export function TradeForm() {
 							: `${isBuy ? 'Buy' : 'Sell'} ${activeSymbol}`}
 					</Button>
 				</form>
+
+				{lastOrderReceiptMs !== null && (
+					<div className="flex items-center justify-between rounded border bg-muted/20 px-2.5 py-1 text-[11px] font-mono text-muted-foreground">
+						<span>Last Order Receipt Latency</span>
+						<span className="font-semibold text-foreground">{lastOrderReceiptMs} ms</span>
+					</div>
+				)}
 
 				{feedback && (
 					<Alert>

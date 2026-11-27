@@ -21,10 +21,35 @@ export function OrderBookView() {
 		marketParams[activeSymbol] ?? DEFAULT_MARKET_PARAMS[activeSymbol];
 	const activeTicker = tickers[activeSymbol];
 	const currency = getCurrencySymbol(activeSymbol);
+	const tickSize = activeParams?.tickSize || 0.05;
+
+	// Cluster active order book depth ladder into updated tick increments (S4-05)
+	const clusterLevels = (orders: Order[], side: 'buy' | 'sell'): Order[] => {
+		if (!tickSize || tickSize <= 0) return orders;
+		const buckets = new Map<number, Order>();
+		for (const o of orders) {
+			const snapped =
+				side === 'buy'
+					? Number((Math.floor(o.price / tickSize + 1e-9) * tickSize).toFixed(2))
+					: Number((Math.ceil(o.price / tickSize - 1e-9) * tickSize).toFixed(2));
+			const existing = buckets.get(snapped);
+			if (existing) {
+				existing.quantity += o.quantity;
+			} else {
+				buckets.set(snapped, { ...o, price: snapped });
+			}
+		}
+		return Array.from(buckets.values()).sort((a, b) =>
+			side === 'buy' ? b.price - a.price : a.price - b.price,
+		);
+	};
+
+	const clusteredBids = clusterLevels(bids, 'buy');
+	const clusteredAsks = clusterLevels(asks, 'sell');
 
 	const maxQty = Math.max(
-		...bids.map((o) => o.quantity),
-		...asks.map((o) => o.quantity),
+		...clusteredBids.map((o) => o.quantity),
+		...clusteredAsks.map((o) => o.quantity),
 		1,
 	);
 
@@ -64,16 +89,16 @@ export function OrderBookView() {
 				</div>
 
 				<div className="space-y-1">
-					{[...asks].reverse().map((order) => (
+					{[...clusteredAsks].reverse().map((order) => (
 						<OrderRow
-							key={order.id}
+							key={`${order.id}-${order.price}`}
 							order={order}
 							side="sell"
 							maxQty={maxQty}
 							highlighted={highlightedOrderIds.includes(order.id)}
 						/>
 					))}
-					{asks.length === 0 && (
+					{clusteredAsks.length === 0 && (
 						<div className="py-2 text-center text-sm text-muted-foreground">
 							No asks for {activeSymbol}
 						</div>
@@ -83,10 +108,10 @@ export function OrderBookView() {
 				<Separator />
 
 				<div className="flex items-center justify-between px-2 text-xs">
-					<span className="text-muted-foreground">Spread</span>
+					<span className="text-muted-foreground">Spread (Tick ₹{tickSize.toFixed(2)})</span>
 					<span className="font-mono font-medium">
-						{bids.length > 0 && asks.length > 0
-							? `${currency}${(asks[0].price - bids[0].price).toFixed(2)}`
+						{clusteredBids.length > 0 && clusteredAsks.length > 0
+							? `${currency}${(clusteredAsks[0].price - clusteredBids[0].price).toFixed(2)}`
 							: '—'}
 					</span>
 				</div>
@@ -94,16 +119,16 @@ export function OrderBookView() {
 				<Separator />
 
 				<div className="space-y-1">
-					{bids.map((order) => (
+					{clusteredBids.map((order) => (
 						<OrderRow
-							key={order.id}
+							key={`${order.id}-${order.price}`}
 							order={order}
 							side="buy"
 							maxQty={maxQty}
 							highlighted={highlightedOrderIds.includes(order.id)}
 						/>
 					))}
-					{bids.length === 0 && (
+					{clusteredBids.length === 0 && (
 						<div className="py-2 text-center text-sm text-muted-foreground">
 							No bids for {activeSymbol}
 						</div>

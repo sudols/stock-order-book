@@ -1,8 +1,10 @@
 import { create } from 'zustand';
 import { io, Socket } from 'socket.io-client';
 import {
+	DEFAULT_ENGINE_LAB_CONFIG,
 	DEFAULT_MARKET_PARAMS,
 	SUPPORTED_SYMBOLS,
+	type EngineLabConfig,
 	type ExecutionTrace,
 	type ExecutionTelemetry,
 	type MarketParams,
@@ -100,6 +102,14 @@ interface AppState {
 	latestSocketRttMs: number | null;
 	recordTelemetrySample: (sample: ExecutionTelemetry) => void;
 	clearTelemetry: () => void;
+
+	// ── Engine Modifiability & Microstructure Lab (NR-08 / S4-05) ──
+	engineLabOpen: boolean;
+	engineLabConfig: EngineLabConfig;
+	lastOrderReceiptMs: number | null;
+	setEngineLabOpen: (open: boolean) => void;
+	setEngineLabConfig: (config: EngineLabConfig) => void;
+	setLastOrderReceiptMs: (ms: number | null) => void;
 
 	// ── Time-Travel Replay ("Flight Recorder") (NR-03 / S4-02) ──
 	isPlaybackMode: boolean;
@@ -340,6 +350,16 @@ export const useStore = create<AppState>((set, get) => ({
 			}));
 		});
 
+		socket.on('engineLabConfigUpdate', (config: EngineLabConfig) => {
+			if (!config) return;
+			set({ engineLabConfig: config });
+		});
+
+		socket.on('marketParamsUpdate', (params: Record<string, MarketParams>) => {
+			if (!params) return;
+			get().setMarketParams(params);
+		});
+
 		socket.on('executionTelemetry', (sample: ExecutionTelemetry) => {
 			if (!sample) return;
 			const now = Date.now();
@@ -526,4 +546,12 @@ export const useStore = create<AppState>((set, get) => ({
 	},
 	setIsPlaying: (isPlaying) => set({ isPlaying }),
 	setPlaybackSpeed: (playbackSpeed) => set({ playbackSpeed }),
+
+	// Engine Modifiability & Microstructure Lab (NR-08 / S4-05)
+	engineLabOpen: false,
+	engineLabConfig: DEFAULT_ENGINE_LAB_CONFIG,
+	lastOrderReceiptMs: null,
+	setEngineLabOpen: (engineLabOpen) => set({ engineLabOpen }),
+	setEngineLabConfig: (engineLabConfig) => set({ engineLabConfig }),
+	setLastOrderReceiptMs: (lastOrderReceiptMs) => set({ lastOrderReceiptMs }),
 }));
