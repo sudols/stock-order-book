@@ -10,7 +10,7 @@
 ```
 Sprint 1 (Weeks 1-3)  ──► In-Memory Matching Engine & Dual Engine Benchmarks    [✅ COMPLETED]
 Sprint 2 (Weeks 4-6)  ──► 3NF PostgreSQL Schema, Settlement & Multi-Symbol Engine [✅ COMPLETED]
-Sprint 3 (Weeks 7-9)  ──► Tool-Calling Agentic AI Tutor & Execution Trace Modal  [🔄 ACTIVE]
+Sprint 3 (Weeks 7-9)  ──► Tool-Calling Agentic AI Tutor & Execution Trace Modal  [✅ COMPLETED]
 Sprint 4 (Weeks 10-12) ──► WAL Crash Recovery, Time-Travel Replay & Telemetry     [⏳ UPCOMING]
 ```
 
@@ -53,7 +53,7 @@ Sprint 4 (Weeks 10-12) ──► WAL Crash Recovery, Time-Travel Replay & Teleme
 
 ---
 
-### Sprint 3: Agentic AI Tutor & Visualizations (Weeks 7–9) — 🔄 ACTIVE
+### Sprint 3: Agentic AI Tutor & Visualizations (Weeks 7–9) — ✅ COMPLETED
 *Detailed specs:* [docs/sprints/sprint-3-agentic-ai-ui.md](sprints/sprint-3-agentic-ai-ui.md)
 
 | Feature ID | Feature Name | Assignee | Target Branch | Status |
@@ -61,7 +61,7 @@ Sprint 4 (Weeks 10-12) ──► WAL Crash Recovery, Time-Travel Replay & Teleme
 | `S3-01` | Tool-Calling Agentic AI Tutor with 5 Tools (`NR-02`) | Apoorva Pandey | `feat/S3-01-gemini-ai-tutor` | `[x]` |
 | `S3-02` | "Glass-Box" Collision Tree Execution Trace Modal (`NR-01` UI) | Sameer Bhati | `feat/S3-02-execution-trace-modal` | `[x]` |
 | `S3-03` | Order Book Imbalance (OBI) Gauge (`NR-07`) | Sameer Bhati | `feat/S3-03-obi-gauge` | `[x]` |
-| `S3-04` | Multi-Symbol Dashboard UI & Instrument Selector | Sameer Bhati | `feat/S3-04-symbol-selector-ui` | `[ ]` |
+| `S3-04` | Multi-Symbol Dashboard UI & Instrument Selector | Sameer Bhati | `feat/S3-04-symbol-selector-ui` | `[x]` |
 
 ---
 

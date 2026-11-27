@@ -1,6 +1,6 @@
 # 🧠 Sprint 3: Agentic AI Tutor & "Glass-Box" Visualizations
 
-> **Sprint Status:** 🔄 **ACTIVE (Weeks 7–9)**  
+> **Sprint Status:** ✅ **COMPLETED (Weeks 7–9)**  
 > **Primary Goal:** Implement the tool-calling Gemini agentic tutor and "Glass-Box" educational UI visualizations (Collision Tree Execution Trace modal, OBI gauge, multi-symbol switcher).  
 > **Master Spec Reference:** [GLASS_BOX_PROJECT_SPECIFICATION.md#3-detailed-new-features-decided-for-implementation](../GLASS_BOX_PROJECT_SPECIFICATION.md)
 
@@ -107,23 +107,23 @@ S3-04 [Multi-Symbol Selector] ─┘
 
 ---
 
-### Feature Card: `S3-04` — Multi-Symbol Dashboard UI & Instrument Selector (`FR-04` UI)
-- **Status:** `[ ] PENDING`
+### Feature Card: [x] `S3-04` — Multi-Symbol Dashboard UI & Instrument Selector (`FR-04` UI)
+- **Status:** `[x] COMPLETED`
 - **Owner:** Sameer Bhati (`S24BCAU0106`)
 - **Target Branch:** `feat/S3-04-symbol-selector-ui`
 - **Prerequisites:** `S2-04`
 - **Scope & Implementation Details:**
-  1. Add Symbol Navigation Bar at the top of the dashboard:
-     - Tabs for `TCS`, `INFY`, `RELIANCE`, and `HDFCBANK`.
+  - [x] 1. Add Symbol Navigation Bar at the top of the dashboard:
+     - Tabs for `TCS`, `INFY`, `RELIANCE`, `HDFCBANK`, and `TSLA`.
      - Displays real-time Last Traded Price (LTP), 24h change, and circuit breaker band indicator ($[\text{Lower Band}, \text{Upper Band}]$).
-  2. Switching symbols dynamically switches:
+  - [x] 2. Switching symbols dynamically switches:
      - Order book depth ladder.
      - Interactive price chart.
      - Recent trades stream.
      - Active socket subscription room.
 - **Files Involved:**
-  - Create: `packages/client/src/components/SymbolSelector.tsx`
-  - Modify: `packages/client/src/App.tsx`, `packages/client/src/store.ts`
+  - [x] Created: `packages/client/src/components/SymbolSelector.tsx`, `packages/client/src/lib/format.ts`
+  - [x] Modified: `packages/shared/src/types.ts`, `packages/server/src/matching-engine.ts`, `packages/server/src/index.ts`, `packages/server/src/routers/app.ts`, `packages/server/src/market-maker.ts`, `packages/server/src/matching-engine.test.ts`, `packages/client/src/App.tsx`, `packages/client/src/store.ts`, `packages/client/src/components/OrderBook.tsx`, `packages/client/src/components/TradeForm.tsx`, `packages/client/src/components/PriceChart.tsx`, `packages/client/src/components/OBIGauge.tsx`, `packages/client/src/components/AITutorDrawer.tsx`, `packages/client/src/index.css`
 - **Acceptance Criteria (Definition of Done):**
-  - [ ] Switching between symbols updates all UI components cleanly in $<100\text{ms}$ with zero memory leaks or ghost socket events.
-  - [ ] Circuit breaker limits for selected symbol are clearly visible on the order entry form.
+  - [x] Switching between symbols updates all UI components cleanly in $<100\text{ms}$ with zero memory leaks or ghost socket events.
+  - [x] Circuit breaker limits for selected symbol are clearly visible on the order entry form.
