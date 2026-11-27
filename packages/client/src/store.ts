@@ -4,6 +4,7 @@ import {
 	DEFAULT_MARKET_PARAMS,
 	SUPPORTED_SYMBOLS,
 	type ExecutionTrace,
+	type ExecutionTelemetry,
 	type MarketParams,
 	type OBIMetrics,
 	type Order,
@@ -93,6 +94,12 @@ interface AppState {
 	executionTraceHistory: ExecutionTrace[];
 	setActiveExecutionTrace: (trace: ExecutionTrace | null) => void;
 	addExecutionTrace: (trace: ExecutionTrace) => void;
+
+	// ── Dual-Engine Latency Telemetry (NR-04 / S4-03) ──
+	telemetrySamples: ExecutionTelemetry[];
+	latestSocketRttMs: number | null;
+	recordTelemetrySample: (sample: ExecutionTelemetry) => void;
+	clearTelemetry: () => void;
 
 	// ── Time-Travel Replay ("Flight Recorder") (NR-03 / S4-02) ──
 	isPlaybackMode: boolean;
@@ -333,15 +340,47 @@ export const useStore = create<AppState>((set, get) => ({
 			}));
 		});
 
+		socket.on('executionTelemetry', (sample: ExecutionTelemetry) => {
+			if (!sample) return;
+			const now = Date.now();
+			const rawTransit = now - sample.serverBroadcastTimestamp;
+			const fallbackRtt = get().latestSocketRttMs;
+			const networkLatencyMs =
+				rawTransit > 0.1
+					? Number(rawTransit.toFixed(2))
+					: fallbackRtt !== null
+						? Number((fallbackRtt / 2).toFixed(2))
+						: 0.4;
+			get().recordTelemetrySample({
+				...sample,
+				networkLatencyMs,
+			});
+		});
+
 		socket.on('connect', () => {
 			console.log('[ws] connected');
 			const active = get().activeSymbol;
 			if (active !== DEFAULT_SYMBOL) {
 				socket.emit('subscribe', active);
 			}
+			const sendTs = performance.now();
+			socket.emit('telemetry:ping', Date.now(), () => {
+				const rtt = Number((performance.now() - sendTs).toFixed(2));
+				set({ latestSocketRttMs: rtt });
+			});
 		});
 
+		const pingInterval = setInterval(() => {
+			if (!socket.connected) return;
+			const sendTs = performance.now();
+			socket.emit('telemetry:ping', Date.now(), () => {
+				const rtt = Number((performance.now() - sendTs).toFixed(2));
+				set({ latestSocketRttMs: rtt });
+			});
+		}, 5000);
+
 		socket.on('disconnect', () => {
+			clearInterval(pingInterval);
 			console.log('[ws] disconnected');
 		});
 
@@ -368,6 +407,15 @@ export const useStore = create<AppState>((set, get) => ({
 		set((state) => ({
 			executionTraceHistory: [trace, ...state.executionTraceHistory].slice(0, 20),
 		})),
+
+	// Dual-Engine Latency Telemetry (NR-04 / S4-03)
+	telemetrySamples: [],
+	latestSocketRttMs: null,
+	recordTelemetrySample: (sample) =>
+		set((state) => ({
+			telemetrySamples: [sample, ...state.telemetrySamples].slice(0, 60),
+		})),
+	clearTelemetry: () => set({ telemetrySamples: [] }),
 
 	// Time-Travel Replay (NR-03 / S4-02)
 	isPlaybackMode: false,

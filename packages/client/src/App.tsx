@@ -10,6 +10,7 @@ import { TradeForm } from './components/TradeForm';
 import { AITutorDrawer } from './components/AITutorDrawer';
 import { ExecutionTraceModal } from './components/ExecutionTraceModal';
 import { TimeTravelScrubber } from './components/TimeTravelScrubber';
+import { LatencyCockpit } from './components/LatencyCockpit';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -154,8 +155,9 @@ export default function App() {
 				<div className="lg:col-span-2">
 					<OrderBookView />
 				</div>
-				<div>
+				<div className="space-y-5">
 					<TradeForm />
+					<LatencyCockpit />
 				</div>
 			</main>
 
