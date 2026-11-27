@@ -14,6 +14,8 @@ export function OrderBookView() {
 	const bids = useStore((s) => s.bids);
 	const asks = useStore((s) => s.asks);
 	const recentTrades = useStore((s) => s.recentTrades);
+	const isPlaybackMode = useStore((s) => s.isPlaybackMode);
+	const highlightedOrderIds = useStore((s) => s.highlightedOrderIds);
 
 	const activeParams =
 		marketParams[activeSymbol] ?? DEFAULT_MARKET_PARAMS[activeSymbol];
@@ -35,6 +37,11 @@ export function OrderBookView() {
 						<Badge variant="outline" className="font-mono text-xs">
 							{activeSymbol} · {activeParams?.companyName || activeSymbol}
 						</Badge>
+						{isPlaybackMode && (
+							<Badge variant="secondary" className="bg-amber-500/20 text-amber-800 dark:text-amber-200 font-mono text-[11px]">
+								REPLAY
+							</Badge>
+						)}
 					</div>
 					<div className="flex items-center gap-2 font-mono text-xs">
 						<span className="text-muted-foreground">LTP:</span>
@@ -58,7 +65,13 @@ export function OrderBookView() {
 
 				<div className="space-y-1">
 					{[...asks].reverse().map((order) => (
-						<OrderRow key={order.id} order={order} side="sell" maxQty={maxQty} />
+						<OrderRow
+							key={order.id}
+							order={order}
+							side="sell"
+							maxQty={maxQty}
+							highlighted={highlightedOrderIds.includes(order.id)}
+						/>
 					))}
 					{asks.length === 0 && (
 						<div className="py-2 text-center text-sm text-muted-foreground">
@@ -82,7 +95,13 @@ export function OrderBookView() {
 
 				<div className="space-y-1">
 					{bids.map((order) => (
-						<OrderRow key={order.id} order={order} side="buy" maxQty={maxQty} />
+						<OrderRow
+							key={order.id}
+							order={order}
+							side="buy"
+							maxQty={maxQty}
+							highlighted={highlightedOrderIds.includes(order.id)}
+						/>
 					))}
 					{bids.length === 0 && (
 						<div className="py-2 text-center text-sm text-muted-foreground">
@@ -149,16 +168,24 @@ function OrderRow({
 	order,
 	side,
 	maxQty,
+	highlighted = false,
 }: {
 	order: Order;
 	side: 'buy' | 'sell';
 	maxQty: number;
+	highlighted?: boolean;
 }) {
 	const depthPct = (order.quantity / maxQty) * 100;
 	const isBid = side === 'buy';
 
 	return (
-		<div className="relative overflow-hidden rounded-md border border-transparent hover:bg-accent/30 transition-colors">
+		<div
+			className={`relative overflow-hidden rounded-md border transition-colors ${
+				highlighted
+					? 'border-amber-500/80 bg-amber-500/10 ring-1 ring-amber-500/40'
+					: 'border-transparent hover:bg-accent/30'
+			}`}
+		>
 			<div
 				className={isBid ? 'absolute inset-y-0 left-0 bg-emerald-500/10' : 'absolute inset-y-0 right-0 bg-rose-500/10'}
 				style={{ width: `${depthPct}%` }}

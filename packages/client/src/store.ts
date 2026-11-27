@@ -14,9 +14,11 @@ import {
 	type SupportedSymbol,
 	type SymbolTicker,
 	type Trade,
+	type WalEventRecord,
 } from '@orderbook/shared';
 import type { User } from 'firebase/auth';
 import { API_URL, trpc } from './trpc';
+import { reconstructBookStateAtIndex } from './lib/wal-replay';
 
 const DEFAULT_SYMBOL: SupportedSymbol = 'TCS';
 
@@ -91,6 +93,23 @@ interface AppState {
 	executionTraceHistory: ExecutionTrace[];
 	setActiveExecutionTrace: (trace: ExecutionTrace | null) => void;
 	addExecutionTrace: (trace: ExecutionTrace) => void;
+
+	// ── Time-Travel Replay ("Flight Recorder") (NR-03 / S4-02) ──
+	isPlaybackMode: boolean;
+	isPlaying: boolean;
+	playbackSpeed: 0.25 | 0.5 | 1 | 2;
+	replayEvents: WalEventRecord[];
+	replayInitialOrders: Order[];
+	replayIndex: number;
+	replaySummary: string;
+	highlightedOrderIds: string[];
+	liveSnapshotBackup: SymbolCachedSnapshot | null;
+	enterPlaybackMode: (events: WalEventRecord[], initialOrders?: Order[]) => void;
+	exitPlaybackMode: () => void;
+	seekReplayIndex: (index: number) => void;
+	stepReplay: (delta: number) => void;
+	setIsPlaying: (playing: boolean) => void;
+	setPlaybackSpeed: (speed: 0.25 | 0.5 | 1 | 2) => void;
 }
 
 export const useStore = create<AppState>((set, get) => ({
@@ -155,6 +174,14 @@ export const useStore = create<AppState>((set, get) => ({
 
 		set({
 			activeSymbol: symbol,
+			isPlaybackMode: false,
+			isPlaying: false,
+			replayEvents: [],
+			replayInitialOrders: [],
+			replayIndex: 0,
+			replaySummary: '',
+			highlightedOrderIds: [],
+			liveSnapshotBackup: null,
 			bids: cached?.bids ?? [],
 			asks: cached?.asks ?? [],
 			priceHistory: cached?.priceHistory ?? [],
@@ -212,6 +239,7 @@ export const useStore = create<AppState>((set, get) => ({
 		});
 
 		socket.on('orderbookSnapshot', (snapshot: OrderBookSnapshot) => {
+			if (get().isPlaybackMode) return;
 			if (snapshot.symbol && snapshot.symbol !== get().activeSymbol) return;
 			const sym = snapshot.symbol || get().activeSymbol;
 			set((state) => {
@@ -243,6 +271,7 @@ export const useStore = create<AppState>((set, get) => ({
 		});
 
 		socket.on('orderbookUpdate', (update: OrderBookUpdate) => {
+			if (get().isPlaybackMode) return;
 			if (update.symbol && update.symbol !== get().activeSymbol) return;
 			set((state) => ({
 				bids: update.bids,
@@ -253,6 +282,7 @@ export const useStore = create<AppState>((set, get) => ({
 		});
 
 		socket.on('priceHistoryDelta', (item: PriceHistoryItem) => {
+			if (get().isPlaybackMode) return;
 			if (item.symbol && item.symbol !== get().activeSymbol) return;
 			set((state) => ({
 				priceHistory: [...state.priceHistory, item].slice(-400),
@@ -266,6 +296,7 @@ export const useStore = create<AppState>((set, get) => ({
 					| PriceHistoryItem[]
 					| { symbol: string; history: PriceHistoryItem[] },
 			) => {
+				if (get().isPlaybackMode) return;
 				const isArray = Array.isArray(payload);
 				const history = isArray ? payload : payload.history;
 				const sym = isArray ? history[0]?.symbol : payload.symbol;
@@ -275,6 +306,7 @@ export const useStore = create<AppState>((set, get) => ({
 		);
 
 		socket.on('tradeExecuted', (trade: Trade) => {
+			if (get().isPlaybackMode) return;
 			if (trade.symbol && trade.symbol !== get().activeSymbol) return;
 			set((state) => {
 				if (state.recentTrades.some((t) => t.id === trade.id)) return state;
@@ -336,4 +368,114 @@ export const useStore = create<AppState>((set, get) => ({
 		set((state) => ({
 			executionTraceHistory: [trace, ...state.executionTraceHistory].slice(0, 20),
 		})),
+
+	// Time-Travel Replay (NR-03 / S4-02)
+	isPlaybackMode: false,
+	isPlaying: false,
+	playbackSpeed: 1,
+	replayEvents: [],
+	replayInitialOrders: [],
+	replayIndex: 0,
+	replaySummary: '',
+	highlightedOrderIds: [],
+	liveSnapshotBackup: null,
+	enterPlaybackMode: (events, initialOrders = []) => {
+		const state = get();
+		const backup: SymbolCachedSnapshot =
+			state.liveSnapshotBackup ?? {
+				bids: state.bids,
+				asks: state.asks,
+				priceHistory: state.priceHistory,
+				obi: state.obi,
+				recentTrades: state.recentTrades,
+				lastUpdate: state.lastUpdate,
+			};
+
+		const initialIndex = events.length > 0 ? events.length - 1 : 0;
+		const replayed = reconstructBookStateAtIndex(
+			state.activeSymbol,
+			events,
+			initialIndex,
+			initialOrders,
+		);
+
+		set({
+			isPlaybackMode: true,
+			isPlaying: false,
+			replayEvents: events,
+			replayInitialOrders: initialOrders,
+			replayIndex: initialIndex,
+			liveSnapshotBackup: backup,
+			bids: replayed.bids,
+			asks: replayed.asks,
+			obi: replayed.obi,
+			recentTrades: replayed.recentTrades,
+			priceHistory: replayed.priceHistory,
+			highlightedOrderIds: replayed.highlightedOrderIds,
+			replaySummary: replayed.eventSummary,
+			lastUpdate: Date.now(),
+		});
+	},
+	exitPlaybackMode: () => {
+		const state = get();
+		const backup = state.liveSnapshotBackup;
+		set({
+			isPlaybackMode: false,
+			isPlaying: false,
+			highlightedOrderIds: [],
+			replaySummary: '',
+			liveSnapshotBackup: null,
+			...(backup
+				? {
+						bids: backup.bids,
+						asks: backup.asks,
+						priceHistory: backup.priceHistory,
+						obi: backup.obi,
+						recentTrades: backup.recentTrades,
+						lastUpdate: backup.lastUpdate,
+					}
+				: {}),
+		});
+		// Re-subscribe to refresh live socket state immediately
+		if (state.socket) {
+			state.socket.emit('subscribe', state.activeSymbol);
+		}
+	},
+	seekReplayIndex: (index) => {
+		const state = get();
+		if (state.replayEvents.length === 0) return;
+		const clamped = Math.max(0, Math.min(index, state.replayEvents.length - 1));
+		const replayed = reconstructBookStateAtIndex(
+			state.activeSymbol,
+			state.replayEvents,
+			clamped,
+			state.replayInitialOrders,
+		);
+		set({
+			replayIndex: clamped,
+			bids: replayed.bids,
+			asks: replayed.asks,
+			obi: replayed.obi,
+			recentTrades: replayed.recentTrades,
+			priceHistory: replayed.priceHistory,
+			highlightedOrderIds: replayed.highlightedOrderIds,
+			replaySummary: replayed.eventSummary,
+			lastUpdate: Date.now(),
+		});
+	},
+	stepReplay: (delta) => {
+		const state = get();
+		if (!state.isPlaybackMode || state.replayEvents.length === 0) return;
+		const next = Math.max(
+			0,
+			Math.min(state.replayIndex + delta, state.replayEvents.length - 1),
+		);
+		if (next === state.replayIndex && state.isPlaying && delta > 0) {
+			set({ isPlaying: false });
+			return;
+		}
+		state.seekReplayIndex(next);
+	},
+	setIsPlaying: (isPlaying) => set({ isPlaying }),
+	setPlaybackSpeed: (playbackSpeed) => set({ playbackSpeed }),
 }));

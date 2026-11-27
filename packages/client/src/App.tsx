@@ -9,6 +9,7 @@ import { OrderBookView } from './components/OrderBook';
 import { TradeForm } from './components/TradeForm';
 import { AITutorDrawer } from './components/AITutorDrawer';
 import { ExecutionTraceModal } from './components/ExecutionTraceModal';
+import { TimeTravelScrubber } from './components/TimeTravelScrubber';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -22,6 +23,7 @@ export default function App() {
 	const connectSocket = useStore((s) => s.connectSocket);
 	const error = useStore((s) => s.error);
 	const setError = useStore((s) => s.setError);
+	const isPlaybackMode = useStore((s) => s.isPlaybackMode);
 
 	useEffect(() => {
 		if (!auth) return;
@@ -85,9 +87,13 @@ export default function App() {
 						<h1 className="text-base font-semibold tracking-tight">
 							Order Book
 						</h1>
-						<Badge variant="secondary" className="gap-1">
-							<span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
-							LIVE
+						<Badge variant={isPlaybackMode ? 'outline' : 'secondary'} className="gap-1">
+							<span
+								className={`h-2 w-2 rounded-full ${
+									isPlaybackMode ? 'bg-amber-500' : 'bg-emerald-500 animate-pulse'
+								}`}
+							/>
+							{isPlaybackMode ? 'REPLAY' : 'LIVE'}
 						</Badge>
 					</div>
 					<div className="flex items-center gap-2">
@@ -144,7 +150,7 @@ export default function App() {
 				</div>
 			)}
 
-			<main className="mx-auto grid max-w-6xl grid-cols-1 gap-5 px-4 py-6 lg:grid-cols-3">
+			<main className="mx-auto grid max-w-6xl grid-cols-1 gap-5 px-4 py-6 pb-24 lg:grid-cols-3">
 				<div className="lg:col-span-2">
 					<OrderBookView />
 				</div>
@@ -152,6 +158,9 @@ export default function App() {
 					<TradeForm />
 				</div>
 			</main>
+
+			{/* Deterministic Time-Travel Replay ("Market Flight Recorder") (NR-03 / S4-02) */}
+			<TimeTravelScrubber />
 
 			{/* Agentic AI Market Microstructure Tutor (NR-02) */}
 			<AITutorDrawer />
