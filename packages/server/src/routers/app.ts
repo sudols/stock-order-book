@@ -10,6 +10,7 @@ import type { Server as SocketServer } from 'socket.io';
 import { marketMakerController } from '../market-maker.js';
 import { ledgerService as defaultLedgerService, type LedgerService } from '../services/ledger.js';
 import { AITutorService, initializeAITutorService } from '../services/ai-tutor.js';
+import { createEngineLabRouter } from './engine-lab.js';
 
 const t = initTRPC.create();
 
@@ -70,6 +71,8 @@ export function createAppRouter(deps: {
 					price: z.number(),
 					quantity: z.number(),
 					orderType: z.enum(['LIMIT', 'MARKET']).optional().default('LIMIT'),
+					execFlag: z.enum(['GTC', 'IOC', 'FOK', 'POST_ONLY', 'ICEBERG']).optional().default('GTC'),
+					displayQuantity: z.number().int().positive().optional(),
 				}),
 			)
 			.mutation(async ({ input }) => {
@@ -85,6 +88,8 @@ export function createAppRouter(deps: {
 					price: input.price,
 					quantity: input.quantity,
 					orderType: input.orderType || 'LIMIT',
+					execFlag: input.execFlag || 'GTC',
+					...(input.displayQuantity ? { displayQuantity: input.displayQuantity } : {}),
 					timestamp: Date.now(),
 				};
 
@@ -210,6 +215,9 @@ export function createAppRouter(deps: {
 					});
 				}),
 		}),
+
+		// ── Engine Modifiability & Microstructure Lab (NR-08 / S4-05) ──
+		engineLab: createEngineLabRouter({ matchingEngine, io }),
 	});
 }
 

@@ -8,6 +8,9 @@ export interface Order {
   quantity: number;
   timestamp: number;
   orderType?: 'LIMIT' | 'MARKET';
+  execFlag?: 'GTC' | 'IOC' | 'FOK' | 'POST_ONLY' | 'ICEBERG';
+  displayQuantity?: number;
+  icebergReserve?: number;
 }
 
 // ─── Trade ───────────────────────────────────────────────
@@ -165,6 +168,7 @@ export interface ExecutionTelemetry {
   matchingLatencyUs: number;
   dbSettlementLatencyMs: number;
   walPersistLatencyMs?: number;
+  injectedDelayMs?: number;
   networkLatencyMs?: number;
   serverBroadcastTimestamp: number;
   totalEngineLatencyMs: number;
@@ -193,4 +197,5 @@ export interface AITutorResponse {
 
 export * from './types/trace.js';
 export * from './types/wal.js';
+export * from './types/engine-lab.js';
 

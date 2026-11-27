@@ -10,14 +10,21 @@ import {
 	type CollisionTier,
 	type ExecutionTrace,
 	type ExecutionTelemetry,
+	type DataStructureConfig,
+	type EngineLabConfig,
+	type HotSwapReport,
 	type SupportedSymbol,
 	type WalMatchPayload,
+	DEFAULT_ENGINE_LAB_CONFIG,
 	DEFAULT_MARKET_PARAMS,
 	SUPPORTED_SYMBOLS,
 } from '@orderbook/shared';
 import { OrderBook } from './orderbook.js';
 import type { PortfolioManager, SettlementResult } from './portfolio-manager.js';
 import type { WalEventInput, WalRecoveryService } from './services/wal-recovery.js';
+import { LatencyMiddleware } from './services/latency-middleware.js';
+import { MicrostructurePolicyEngine } from './services/microstructure-policy.js';
+import { ModularOrderBook } from './services/modular-orderbook.js';
 
 function formatMakerAlias(userId: string): string {
 	if (userId === 'mock-market-maker-bot' || userId.startsWith('sim-')) {
@@ -136,6 +143,11 @@ export class MatchingEngine {
 	private lastTradedPrices: Map<string, number> = new Map();
 	private lastPushTimestamps: Map<string, number> = new Map();
 	private recentTelemetry: Map<string, ExecutionTelemetry[]> = new Map();
+	private dataStructureConfig: DataStructureConfig = {
+		...DEFAULT_ENGINE_LAB_CONFIG.dataStructures,
+	};
+	public readonly latencyMiddleware = new LatencyMiddleware();
+	public readonly microstructurePolicy = new MicrostructurePolicyEngine();
 	public defaultSymbol: string = 'DEFAULT';
 
 	public onPriceHistoryPush?: (item: PriceHistoryItem, symbol: string) => void;
@@ -193,6 +205,118 @@ export class MatchingEngine {
 	 */
 	public setWalService(walService: WalRecoveryService | undefined): void {
 		this.walService = walService;
+	}
+
+	/**
+	 * Returns the current Engine Lab configuration across data structures, latency, and policies (NR-08 / S4-05).
+	 */
+	public getEngineLabConfig(): EngineLabConfig {
+		return {
+			dataStructures: { ...this.dataStructureConfig },
+			latency: this.latencyMiddleware.getConfig(),
+			microstructure: this.microstructurePolicy.getConfig(),
+		};
+	}
+
+	/**
+	 * Hot-swaps Price Level Index & Intra-Price Queue containers across all symbol books
+	 * without dropping any resting orders and preserving strict FIFO queue rank.
+	 */
+	public hotSwapOrderBooks(nextConfig: DataStructureConfig): HotSwapReport[] {
+		this.dataStructureConfig = { ...nextConfig };
+		const reports: HotSwapReport[] = [];
+
+		for (const [sym, existingBook] of this.orderBooks.entries()) {
+			if (existingBook instanceof ModularOrderBook) {
+				reports.push(existingBook.hotSwap(nextConfig));
+			} else {
+				const startNs = process.hrtime.bigint();
+				const beforeSize = existingBook.size;
+				const upgraded = ModularOrderBook.fromOrderBook(existingBook, nextConfig);
+				this.orderBooks.set(sym, upgraded);
+				reports.push({
+					symbol: sym,
+					previous: {
+						priceIndex: 'BINARY_SEARCH_ARRAY',
+						intraPriceQueue: 'ARRAY_SLICE',
+					},
+					current: { ...nextConfig },
+					migratedOrders: upgraded.size,
+					droppedOrders: Math.max(0, beforeSize - upgraded.size),
+					durationUs: Number(
+						(Number(process.hrtime.bigint() - startNs) / 1000).toFixed(2),
+					),
+				});
+			}
+		}
+
+		return reports;
+	}
+
+	private wouldCrossOpposite(book: OrderBook, order: Order): boolean {
+		const opposite =
+			order.side === 'buy' ? book.getBestAsk() : book.getBestBid();
+		if (!opposite) return false;
+		if (order.orderType === 'MARKET') return true;
+		return order.side === 'buy'
+			? order.price >= opposite.price
+			: order.price <= opposite.price;
+	}
+
+	private canFillEntireOrder(book: OrderBook, order: Order): boolean {
+		const isMarket = order.orderType === 'MARKET';
+		const levels = book.getDepthLevels(
+			order.side === 'buy' ? 'sell' : 'buy',
+			1000,
+		);
+		let available = 0;
+		for (const lvl of levels) {
+			const acceptable =
+				isMarket ||
+				(order.side === 'buy'
+					? order.price >= lvl.price
+					: order.price <= lvl.price);
+			if (!acceptable) break;
+			available += lvl.quantity;
+			if (available >= order.quantity) return true;
+		}
+		return false;
+	}
+
+	private prepareRestingSlice(order: Order, remainingQty: number): Order {
+		if (
+			order.execFlag === 'ICEBERG' &&
+			order.displayQuantity &&
+			order.displayQuantity > 0 &&
+			remainingQty > order.displayQuantity
+		) {
+			return {
+				...order,
+				quantity: order.displayQuantity,
+				icebergReserve: remainingQty - order.displayQuantity,
+			};
+		}
+		return { ...order, quantity: remainingQty };
+	}
+
+	private replenishIcebergIfNeeded(book: OrderBook, maker: Order): void {
+		if (
+			maker.execFlag === 'ICEBERG' &&
+			maker.icebergReserve &&
+			maker.icebergReserve > 0
+		) {
+			const nextSlice = Math.min(
+				maker.displayQuantity || maker.icebergReserve,
+				maker.icebergReserve,
+			);
+			const nextReserve = maker.icebergReserve - nextSlice;
+			book.addOrder({
+				...maker,
+				quantity: nextSlice,
+				icebergReserve: nextReserve,
+				timestamp: Date.now(),
+			});
+		}
 	}
 
 	/**
@@ -477,10 +601,27 @@ export class MatchingEngine {
 		// ── Retrieve OrderBook for Symbol ───────────────────
 		const book = this.getOrCreateOrderBook(symbol);
 
+		// ── Microstructure Execution Flag Pre-Checks (NR-08) ─
+		if (order.execFlag === 'POST_ONLY' && this.wouldCrossOpposite(book, order)) {
+			return {
+				error: 'POST_ONLY order rejected: would immediately cross the spread and take liquidity',
+			};
+		}
+
+		if (order.execFlag === 'FOK' && !this.canFillEntireOrder(book, order)) {
+			return {
+				success: {
+					trades: [],
+					remainingOrder: null,
+				},
+			};
+		}
+
 		// ── Matching loop (timed in nanoseconds) ───────────
 		const trades: Trade[] = [];
 		const traceRecorder = new ExecutionTraceRecorder();
 		let remainingQty = order.quantity;
+		let stpCancelledNewest = false;
 		const matchStartNs = process.hrtime.bigint();
 
 		while (remainingQty > 0) {
@@ -498,6 +639,35 @@ export class MatchingEngine {
 					: order.price <= opposite.price;
 
 			if (!canMatch) break;
+
+			// Self-Trade Prevention (STP) check
+			const stp = this.microstructurePolicy.evaluateSelfTrade(
+				order,
+				opposite,
+				remainingQty,
+			);
+			if (stp.action === 'CANCEL_NEWEST') {
+				remainingQty = 0;
+				stpCancelledNewest = true;
+				break;
+			}
+			if (stp.action === 'CANCEL_OLDEST') {
+				book.removeOrder(opposite.id);
+				continue;
+			}
+			if (stp.action === 'DECREMENT_AND_CANCEL') {
+				remainingQty -= stp.decrementedQty;
+				if (opposite.quantity <= stp.decrementedQty) {
+					book.removeOrder(opposite.id);
+				} else {
+					opposite.quantity -= stp.decrementedQty;
+				}
+				if (remainingQty <= 0) {
+					stpCancelledNewest = true;
+					break;
+				}
+				continue;
+			}
 
 			// Execute trade at maker's price
 			const tradeQty = Math.min(remainingQty, opposite.quantity);
@@ -522,6 +692,7 @@ export class MatchingEngine {
 			// Update or remove the resting order
 			if (opposite.quantity === tradeQty) {
 				book.removeOrder(opposite.id);
+				this.replenishIcebergIfNeeded(book, opposite);
 			} else {
 				opposite.quantity -= tradeQty;
 			}
@@ -554,9 +725,17 @@ export class MatchingEngine {
 
 		const executionTrace = traceRecorder.build(order, symbol, remainingQty);
 
-		// Remaining quantity rests on the book (only for limit orders)
-		if (remainingQty > 0 && !isMarket) {
-			const restingOrder: Order = { ...order, symbol, quantity: remainingQty };
+		// Remaining quantity rests on the book (only for limit orders, unless IOC / FOK / STP-cancelled)
+		const canRest =
+			!isMarket &&
+			!stpCancelledNewest &&
+			order.execFlag !== 'IOC' &&
+			order.execFlag !== 'FOK';
+		if (remainingQty > 0 && canRest) {
+			const restingOrder = this.prepareRestingSlice(
+				{ ...order, symbol },
+				remainingQty,
+			);
 			book.addOrder(restingOrder);
 			return {
 				success: {
@@ -656,6 +835,43 @@ export class MatchingEngine {
 		// ── Retrieve OrderBook for Symbol ───────────────────
 		const book = this.getOrCreateOrderBook(symbol);
 
+		// ── Synthetic Wire Delay & Asymmetric IEX Speed Bump (NR-08) ──
+		const isAggressive = this.wouldCrossOpposite(book, order);
+		const delayBreakdown = await this.latencyMiddleware.applyWireAndSpeedBumpDelay(
+			isAggressive,
+		);
+
+		// ── Frequent Batch Auction (FBA) Mode ────────────────
+		if (
+			this.microstructurePolicy.getConfig().auctionMode === 'FBA' &&
+			order.execFlag !== 'IOC' &&
+			order.execFlag !== 'FOK'
+		) {
+			this.microstructurePolicy.queueFbaOrder(symbol, { ...order, symbol });
+			return {
+				success: {
+					trades: [],
+					remainingOrder: { ...order, symbol },
+				},
+			};
+		}
+
+		// ── Microstructure Execution Flag Pre-Checks ────────
+		if (order.execFlag === 'POST_ONLY' && this.wouldCrossOpposite(book, order)) {
+			return {
+				error: 'POST_ONLY order rejected: would immediately cross the spread and take liquidity',
+			};
+		}
+
+		if (order.execFlag === 'FOK' && !this.canFillEntireOrder(book, order)) {
+			return {
+				success: {
+					trades: [],
+					remainingOrder: null,
+				},
+			};
+		}
+
 		// ── Matching loop with Rollback Stack ───────────────
 		interface RestingRollbackItem {
 			order: Order;
@@ -668,6 +884,7 @@ export class MatchingEngine {
 		const walMatchRecords: WalMatchPayload[] = [];
 		const traceRecorder = new ExecutionTraceRecorder();
 		let remainingQty = order.quantity;
+		let stpCancelledNewest = false;
 		const matchStartNs = process.hrtime.bigint();
 
 		while (remainingQty > 0) {
@@ -685,6 +902,44 @@ export class MatchingEngine {
 					: order.price <= opposite.price;
 
 			if (!canMatch) break;
+
+			const stp = this.microstructurePolicy.evaluateSelfTrade(
+				order,
+				opposite,
+				remainingQty,
+			);
+			if (stp.action === 'CANCEL_NEWEST') {
+				remainingQty = 0;
+				stpCancelledNewest = true;
+				break;
+			}
+			if (stp.action === 'CANCEL_OLDEST') {
+				rollbackStack.push({
+					order: { ...opposite },
+					hadRemaining: false,
+					originalQty: opposite.quantity,
+				});
+				book.removeOrder(opposite.id);
+				continue;
+			}
+			if (stp.action === 'DECREMENT_AND_CANCEL') {
+				rollbackStack.push({
+					order: { ...opposite },
+					hadRemaining: opposite.quantity > stp.decrementedQty,
+					originalQty: opposite.quantity,
+				});
+				remainingQty -= stp.decrementedQty;
+				if (opposite.quantity <= stp.decrementedQty) {
+					book.removeOrder(opposite.id);
+				} else {
+					opposite.quantity -= stp.decrementedQty;
+				}
+				if (remainingQty <= 0) {
+					stpCancelledNewest = true;
+					break;
+				}
+				continue;
+			}
 
 			const tradeQty = Math.min(remainingQty, opposite.quantity);
 			const makerRemainingAfter = opposite.quantity - tradeQty;
@@ -722,6 +977,7 @@ export class MatchingEngine {
 
 			if (opposite.quantity === tradeQty) {
 				book.removeOrder(opposite.id);
+				this.replenishIcebergIfNeeded(book, opposite);
 			} else {
 				opposite.quantity -= tradeQty;
 			}
@@ -776,10 +1032,15 @@ export class MatchingEngine {
 			settlement?.transactionId,
 		);
 
-		// Remaining quantity rests on the book (limit orders only)
+		// Remaining quantity rests on the book (limit orders only, unless IOC/FOK/STP)
 		let restingOrder: Order | null = null;
-		if (remainingQty > 0 && !isMarket) {
-			restingOrder = { ...order, symbol, quantity: remainingQty };
+		const canRest =
+			!isMarket &&
+			!stpCancelledNewest &&
+			order.execFlag !== 'IOC' &&
+			order.execFlag !== 'FOK';
+		if (remainingQty > 0 && canRest) {
+			restingOrder = this.prepareRestingSlice({ ...order, symbol }, remainingQty);
 			book.addOrder(restingOrder);
 
 			if (this.portfolioManager) {
@@ -791,6 +1052,12 @@ export class MatchingEngine {
 				}
 			}
 		}
+
+		// Simulated disk commit stall (NR-08 / S4-05)
+		const diskStallMs =
+			trades.length > 0 || restingOrder
+				? await this.latencyMiddleware.applyDiskStall()
+				: 0;
 
 		// ── Persist Write-Ahead Log (WAL) Events (NR-06 / S4-01) ──
 		let walPersistLatencyMs = 0;
@@ -830,16 +1097,25 @@ export class MatchingEngine {
 		let telemetry: ExecutionTelemetry | undefined;
 		if (trades.length > 0) {
 			const nowTs = Date.now();
+			const injectedDelayMs = Number(
+				(delayBreakdown.totalDelayMs + diskStallMs).toFixed(2),
+			);
 			const totalEngineLatencyMs = Number(
-				(matchingLatencyNs / 1_000_000 + dbSettlementLatencyMs + walPersistLatencyMs).toFixed(3),
+				(
+					matchingLatencyNs / 1_000_000 +
+					dbSettlementLatencyMs +
+					walPersistLatencyMs +
+					injectedDelayMs
+				).toFixed(3),
 			);
 			telemetry = {
 				symbol,
 				tradeId: trades[trades.length - 1].id,
 				matchingLatencyNs,
 				matchingLatencyUs,
-				dbSettlementLatencyMs,
+				dbSettlementLatencyMs: Number((dbSettlementLatencyMs + diskStallMs).toFixed(3)),
 				walPersistLatencyMs,
+				injectedDelayMs,
 				serverBroadcastTimestamp: nowTs,
 				totalEngineLatencyMs,
 				tradeCount: trades.length,
@@ -887,6 +1163,10 @@ export class MatchingEngine {
 
 	/** Asynchronously cancel order and release locked funds */
 	async cancelOrderAsync(orderId: string, userId: string, symbol?: string): Promise<Result<Order>> {
+		const throttle = this.microstructurePolicy.checkCancelThrottle(userId);
+		if (!throttle.allowed) {
+			return { error: throttle.reason || 'Cancel throttled by anti-spoofing policy' };
+		}
 		const result = this.cancelOrder(orderId, userId, symbol);
 		if ('success' in result && result.success) {
 			if (this.portfolioManager) {
