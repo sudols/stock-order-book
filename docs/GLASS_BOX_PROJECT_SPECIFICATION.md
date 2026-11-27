@@ -148,15 +148,15 @@ It addresses two fundamental educational dilemmas:
   - Positive values ($>0$) signal buying pressure; negative values ($<0$) signal selling pressure.
   - Integrated with the Agentic AI tutor to trigger automated alerts when liquidity drains rapidly.
 
-### 10. Matching Engine Modifiability & Algorithm Benchmark Sandbox
+### 10. Matching Engine Modifiability, Latency Injection & Algorithm Benchmark Sandbox
 
-- **The Problem:** Computer science students need an experimental testbench to evaluate data structure performance under identical workloads.
+- **The Problem:** Computer science students need an experimental testbench to evaluate data structure performance under identical workloads and understand how wire delays, order queue contention, and microstructure policies affect execution causality.
 - **The Solution:**
-  - Modular engine interface allowing students to switch between internal matching implementations:
-    1. _Array-based sorted lists_
-    2. _HashMap + Double-ended FIFO queue per price level_
-    3. _Optimized Go engine with pointer-based order queues_
-  - Built-in benchmark suite executing standardized synthetic order bursts (10,000 to 100,000 orders) to measure order matching time (orders/sec) and memory footprints directly in the browser.
+  - Interactive "Engine Lab" frontend modal and control deck allowing students to:
+    1. **Compose Matching Data Structures:** Hot-swap between Price Level Index containers (_Red-Black Tree_, _Binary Search Array_, _Min/Max Binary Heap_, _Naive Array_) and Intra-Price Queue containers (_Doubly-Linked List_, _Circular Ring Buffer_, _Array Slice_).
+    2. **Inject Synthetic Wire & Persistence Latency:** Add configurable network delay (0–250ms), packet arrival jitter, IEX-style 350µs asymmetric speed bumps, and simulated PostgreSQL disk commit stalls.
+    3. **Tweak Institutional Microstructure Rules:** Configure Self-Trade Prevention (STP) policies (`CANCEL_NEWEST`, `CANCEL_OLDEST`, `DECREMENT_AND_CANCEL`), switch between Continuous Double Auction (CDA) and Frequent Batch Auction (FBA), and enforce execution flags (`IOC`, `FOK`, `POST_ONLY`).
+  - Built-in benchmark suite executing standardized synthetic order bursts (1,000 to 100,000 orders) and interactive scenarios ("Latency Arbitrage Race", "Spoofing / Cancel Flood", "Flash Crash Sweeps") to measure order matching time (orders/sec) and memory footprints directly in the browser.
 
 ---
 
@@ -204,7 +204,7 @@ It addresses two fundamental educational dilemmas:
 | **`NR-05`** | **Double-Entry Ledger with DB Invariants** | Novel Contribution | Bank-grade journal enforcing $\sum \text{Debits} \equiv \sum \text{Credits}$ and database `CHECK (balance >= 0)` constraints.                                               | **Novel:** Student projects usually do `balance = balance - price` on a single column.                  |
 | **`NR-06`** | **Automated WAL Crash Recovery**           | Novel Contribution | Automated routine that replays unexecuted events from PostgreSQL back into RAM on crash (`kill -9`) to restore full state with zero lost trades.                            | **Novel:** In-memory simulators lose all orders on restart; Glass-Box recovers state with 0% data loss. |
 | **`NR-07`** | **Order Book Imbalance (OBI) Gauge**       | Novel Contribution | Live meter computing and displaying buying vs. selling pressure across top 5 tiers: $\text{OBI} = \frac{\text{Bid Vol} - \text{Ask Vol}}{\text{Bid Vol} + \text{Ask Vol}}$. | **Novel:** Microstructure metrics are absent in standard student software.                              |
-| **`NR-08`** | **Matching Engine Modifiability Sandbox**  | Novel Contribution | Ability to tweak internal data structures (arrays vs. heaps vs. trees) and observe immediate throughput and latency shifts.                                                 | **Novel:** Commercial engines are closed-source; Glass-Box turns the engine into an experiment.         |
+| **`NR-08`** | **Matching Engine Modifiability & Latency Sandbox** | Novel Contribution | Ability to compose data structures (arrays vs. heaps vs. trees vs. linked lists), inject synthetic network/disk latency & speed bumps, tweak STP rules, and observe immediate throughput and latency shifts directly in an interactive UI. | **Novel:** Commercial engines are closed-source; Glass-Box turns the engine and market microstructure into an inspectable laboratory. |
 
 ---
 
@@ -225,6 +225,10 @@ It addresses two fundamental educational dilemmas:
 │                                      │                                          │                                                        │
 │ 4. Double-Entry Ledger Audit Lab     │ Execute high-volume trade bursts and     │ Verify that database triggers enforce balance invariant│
 │                                      │ run automated consistency audit queries. │ and CHECK (balance >= 0) prevents negative accounts.   │
+│                                      │                                          │                                                        │
+│ 5. Engine Data Structures & Latency  │ Hot-swap price index from Tree to Naive  │ Measure orders/sec and P99 latency degradation; observe│
+│    Arbitrage Lab                     │ Array, inject 100ms wire delay, and test │ how an IEX Speed Bump eliminates front-running in a    │
+│                                      │ IEX speed bumps in a latency race.       │ simulated high-frequency latency arbitrage race.       │
 └──────────────────────────────────────┴──────────────────────────────────────────┴────────────────────────────────────────────────────────┘
 ```
 

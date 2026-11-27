@@ -74,6 +74,7 @@ Sprint 4 (Weeks 10-12) ──► WAL Crash Recovery, Time-Travel Replay & Teleme
 | `S4-02` | Deterministic Time-Travel Replay ("Flight Recorder") (`NR-03`) | Sameer Bhati | `feat/S4-02-time-travel-replay` | `[ ]` |
 | `S4-03` | Dual-Engine Latency Telemetry Cockpit (`NR-04`) | Apoorva Pandey | `feat/S4-03-latency-telemetry` | `[ ]` |
 | `S4-04` | Concurrency & Lock Contention Student Lab Scenarios (`NR-08`) | Apoorva / Sameer | `feat/S4-04-concurrency-lab` | `[ ]` |
+| `S4-05` | Engine Modifiability, Latency & Microstructure Sandbox UI (`NR-08` UI) | Sameer / Apoorva | `feat/S4-05-engine-sandbox-ui` | `[ ]` |
 
 ---
 
