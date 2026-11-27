@@ -84,12 +84,13 @@ function getOBIZone(obi: number): OBIZoneInfo {
 }
 
 export function OBIGauge() {
+	const activeSymbol = useStore((s) => s.activeSymbol);
 	const storeObi = useStore((s) => s.obi);
 	const bids = useStore((s) => s.bids);
 	const asks = useStore((s) => s.asks);
 	const titleId = useId();
 
-	const metrics = storeObi ?? computeClientOBI(bids, asks);
+	const metrics = storeObi ?? computeClientOBI(bids, asks, activeSymbol);
 	const clampedObi = Math.max(-1, Math.min(1, metrics.obi));
 	const zone = getOBIZone(clampedObi);
 

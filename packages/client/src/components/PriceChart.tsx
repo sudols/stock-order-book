@@ -1,4 +1,5 @@
 import { useStore } from "../store";
+import { getCurrencySymbol } from "../lib/format";
 import { Area, AreaChart, CartesianGrid, XAxis, YAxis } from "recharts";
 import {
   ChartConfig,
@@ -16,11 +17,13 @@ const chartConfig = {
 
 export function PriceChart() {
   const priceHistory = useStore((s) => s.priceHistory);
+  const activeSymbol = useStore((s) => s.activeSymbol);
+  const currency = getCurrencySymbol(activeSymbol);
 
   if (!priceHistory || priceHistory.length === 0) {
     return (
       <div className="flex h-48 items-center justify-center text-sm text-muted-foreground border-b mb-4">
-        Waiting for trades...
+        Waiting for {activeSymbol} trades...
       </div>
     );
   }
@@ -59,8 +62,8 @@ export function PriceChart() {
             tickLine={false}
             axisLine={false}
             tickMargin={8}
-            width={40}
-            tickFormatter={(value) => `$${value}`}
+            width={56}
+            tickFormatter={(value) => `${currency}${value}`}
           />
           <ChartTooltip
             cursor={false}

@@ -19,6 +19,7 @@ import {
   Check,
 } from 'lucide-react';
 import { trpc } from '../trpc';
+import { useStore } from '../store';
 import type { ToolCallAudit, AITutorResponse, SupportedSymbol } from '@orderbook/shared';
 import { SUPPORTED_SYMBOLS } from '@orderbook/shared';
 import { Button } from '@/components/ui/button';
@@ -175,10 +176,15 @@ function ToolAuditAccordion({ audit }: { audit: ToolCallAudit[] }) {
 }
 
 export function AITutorDrawer() {
+  const activeSymbol = useStore((s) => s.activeSymbol);
   const [isOpen, setIsOpen] = useState(false);
-  const [selectedSymbol, setSelectedSymbol] = useState<SupportedSymbol>('TSLA');
+  const [selectedSymbol, setSelectedSymbol] = useState<SupportedSymbol>(activeSymbol);
   const [inputMessage, setInputMessage] = useState('');
   const [isLoading, setIsLoading] = useState(false);
+
+  useEffect(() => {
+    setSelectedSymbol(activeSymbol);
+  }, [activeSymbol]);
   const [messages, setMessages] = useState<ChatMessage[]>([
     {
       id: 'welcome-msg',
@@ -478,20 +484,23 @@ I execute **real database and order book inspection tools** to dissect market ph
               Suggested Explorations:
             </span>
             <div className="flex flex-wrap gap-1.5">
-              {SUGGESTED_PROMPTS.map((prompt, i) => (
-                <button
-                  key={i}
-                  type="button"
-                  disabled={isLoading}
-                  onClick={() => {
-                    setSelectedSymbol(prompt.symbol);
-                    handleSendMessage(prompt.label, prompt.symbol);
-                  }}
-                  className="rounded-full border border-border/60 bg-background/80 px-2.5 py-1 text-[10px] text-foreground hover:border-purple-500/50 hover:bg-purple-500/10 transition-colors disabled:opacity-50 text-left"
-                >
-                  {prompt.label}
-                </button>
-              ))}
+              {SUGGESTED_PROMPTS.map((prompt, i) => {
+                const label =
+                  i === 0 ? `Why did ${selectedSymbol} price move?` : prompt.label;
+                return (
+                  <button
+                    key={i}
+                    type="button"
+                    disabled={isLoading}
+                    onClick={() => {
+                      handleSendMessage(label, selectedSymbol);
+                    }}
+                    className="rounded-full border border-border/60 bg-background/80 px-2.5 py-1 text-[10px] text-foreground hover:border-purple-500/50 hover:bg-purple-500/10 transition-colors disabled:opacity-50 text-left"
+                  >
+                    {label}
+                  </button>
+                );
+              })}
             </div>
           </div>
 

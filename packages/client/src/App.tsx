@@ -4,6 +4,7 @@ import { auth } from './firebase';
 import { useStore } from './store';
 import { trpc } from './trpc';
 import { AuthGate } from './components/AuthGate';
+import { SymbolSelector } from './components/SymbolSelector';
 import { OrderBookView } from './components/OrderBook';
 import { TradeForm } from './components/TradeForm';
 import { AITutorDrawer } from './components/AITutorDrawer';
@@ -16,6 +17,8 @@ export default function App() {
 	const user = useStore((s) => s.user);
 	const setUser = useStore((s) => s.setUser);
 	const setPortfolio = useStore((s) => s.setPortfolio);
+	const setMarketParams = useStore((s) => s.setMarketParams);
+	const setTickers = useStore((s) => s.setTickers);
 	const connectSocket = useStore((s) => s.connectSocket);
 	const error = useStore((s) => s.error);
 	const setError = useStore((s) => s.setError);
@@ -33,6 +36,26 @@ export default function App() {
 	}, [connectSocket]);
 
 	useEffect(() => {
+		let cancelled = false;
+		(async () => {
+			try {
+				const [symbols, tickers] = await Promise.all([
+					trpc.getSymbols.query(),
+					trpc.getSymbolTickers.query(),
+				]);
+				if (cancelled) return;
+				if (symbols) setMarketParams(symbols);
+				if (tickers) setTickers(tickers);
+			} catch {
+				// Fallback to DEFAULT_MARKET_PARAMS already seeded in store
+			}
+		})();
+		return () => {
+			cancelled = true;
+		};
+	}, [setMarketParams, setTickers]);
+
+	useEffect(() => {
 		if (!user) {
 			setPortfolio(null);
 			return;
@@ -40,9 +63,10 @@ export default function App() {
 		(async () => {
 			try {
 				const token = await user.getIdToken();
-				const p = await trpc.getPortfolio.query({ token });
+				const activeSymbol = useStore.getState().activeSymbol;
+				const p = await trpc.getPortfolio.query({ token, symbol: activeSymbol });
 				setPortfolio(p);
-				
+
 				// Automatically trigger MarketMaker for 3 minutes on login
 				await trpc.extendMarketMaker.mutate({ token, durationMs: 3 * 60 * 1000 });
 			} catch {
@@ -98,6 +122,9 @@ export default function App() {
 					</div>
 				</div>
 			</header>
+
+			{/* Multi-Symbol Instrument Selector (FR-04 / S3-04) */}
+			<SymbolSelector />
 
 			{error && (
 				<div className="mx-auto mt-4 max-w-6xl px-4">

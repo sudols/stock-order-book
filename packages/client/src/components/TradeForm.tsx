@@ -1,8 +1,11 @@
-import { useState } from 'react';
-import { GitBranch } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { GitBranch, ShieldAlert } from 'lucide-react';
+import { DEFAULT_MARKET_PARAMS } from '@orderbook/shared';
 import { useStore } from '../store';
 import { trpc } from '../trpc';
+import { formatInstrumentPrice, getCurrencySymbol } from '../lib/format';
 import { Alert, AlertDescription } from '@/components/ui/alert';
+import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
@@ -11,6 +14,8 @@ import { Separator } from '@/components/ui/separator';
 
 export function TradeForm() {
 	const user = useStore((s) => s.user);
+	const activeSymbol = useStore((s) => s.activeSymbol);
+	const marketParams = useStore((s) => s.marketParams);
 	const portfolio = useStore((s) => s.portfolio);
 	const setPortfolio = useStore((s) => s.setPortfolio);
 	const setError = useStore((s) => s.setError);
@@ -18,11 +23,28 @@ export function TradeForm() {
 	const addExecutionTrace = useStore((s) => s.addExecutionTrace);
 	const lastTrace = useStore((s) => s.executionTraceHistory[0] ?? null);
 
+	const activeParams =
+		marketParams[activeSymbol] ?? DEFAULT_MARKET_PARAMS[activeSymbol];
+	const currency = getCurrencySymbol(activeSymbol);
+	const limitPct = activeParams.circuitLimitPct ?? 10.0;
+	const lowerBand = Number(
+		(activeParams.basePrice * (1 - limitPct / 100)).toFixed(2),
+	);
+	const upperBand = Number(
+		(activeParams.basePrice * (1 + limitPct / 100)).toFixed(2),
+	);
+
 	const [side, setSide] = useState<'buy' | 'sell'>('buy');
 	const [price, setPrice] = useState('');
 	const [quantity, setQuantity] = useState('');
 	const [loading, setLoading] = useState(false);
 	const [feedback, setFeedback] = useState<string | null>(null);
+
+	useEffect(() => {
+		setPrice('');
+		setQuantity('');
+		setFeedback(null);
+	}, [activeSymbol]);
 
 	const handleSubmit = async (e: React.FormEvent) => {
 		e.preventDefault();
@@ -36,7 +58,7 @@ export function TradeForm() {
 			const token = await user.getIdToken();
 			const result = await trpc.placeOrder.mutate({
 				token,
-				symbol: 'TSLA',
+				symbol: activeSymbol,
 				side,
 				price: parseFloat(price),
 				quantity: parseInt(quantity, 10),
@@ -48,22 +70,25 @@ export function TradeForm() {
 				const trades = result.success.trades;
 				const trace = result.success.executionTrace;
 				if (trades.length > 0) {
-					const totalQty = trades.reduce((s: number, t: { quantity: number }) => s + t.quantity, 0);
+					const totalQty = trades.reduce(
+						(s: number, t: { quantity: number }) => s + t.quantity,
+						0,
+					);
 					const avgPrice = trace ? trace.vwap : trades[0].price;
 					setFeedback(
-						`${trades.length} trade(s) executed - ${totalQty} shares @ $${avgPrice.toFixed(2)} VWAP`,
+						`${trades.length} trade(s) executed on ${activeSymbol} - ${totalQty} shares @ ${formatInstrumentPrice(avgPrice, activeSymbol)} VWAP`,
 					);
 					if (trace) {
 						addExecutionTrace(trace);
 						setActiveExecutionTrace(trace);
 					}
 				} else {
-					setFeedback('Order placed on the book');
+					setFeedback(`Order placed on the ${activeSymbol} book`);
 				}
 				setPrice('');
 				setQuantity('');
 
-				const p = await trpc.getPortfolio.query({ token });
+				const p = await trpc.getPortfolio.query({ token, symbol: activeSymbol });
 				setPortfolio(p);
 			}
 		} catch (err: any) {
@@ -74,15 +99,48 @@ export function TradeForm() {
 	};
 
 	const isBuy = side === 'buy';
+	const symbolHolding =
+		portfolio?.holdings?.[activeSymbol]?.quantity ?? portfolio?.stocks ?? 0;
+	const lockedHolding = portfolio?.holdings?.[activeSymbol]?.lockedQuantity ?? 0;
 
 	return (
 		<Card>
 			<CardHeader className="pb-3">
 				<div className="flex items-center justify-between gap-2">
 					<CardTitle className="text-lg">Place Order</CardTitle>
+					<Badge variant="outline" className="font-mono text-xs">
+						{activeSymbol}
+					</Badge>
 				</div>
 			</CardHeader>
 			<CardContent className="space-y-4">
+				{/* Circuit Breaker & Market Constraints Banner (FR-04 / S3-04) */}
+				<div
+					aria-label={`Circuit breaker limits for ${activeSymbol}`}
+					className="rounded-md border bg-muted/30 px-3 py-2 text-xs space-y-1"
+				>
+					<div className="flex items-center justify-between gap-2">
+						<span className="flex items-center gap-1.5 font-medium text-foreground">
+							<ShieldAlert className="h-3.5 w-3.5 text-amber-500" aria-hidden="true" />
+							Circuit Band (±{limitPct}%)
+						</span>
+						{activeParams.isHalted ? (
+							<Badge variant="destructive" className="text-[10px] px-1.5 py-0">
+								HALTED
+							</Badge>
+						) : (
+							<span className="font-mono font-semibold text-foreground tabular-nums">
+								[{formatInstrumentPrice(lowerBand, activeSymbol)} –{' '}
+								{formatInstrumentPrice(upperBand, activeSymbol)}]
+							</span>
+						)}
+					</div>
+					<div className="flex items-center justify-between text-[11px] text-muted-foreground font-mono">
+						<span>Tick: {formatInstrumentPrice(activeParams.tickSize, activeSymbol)}</span>
+						<span>Lot: {activeParams.lotSize}</span>
+					</div>
+				</div>
+
 				<div className="grid grid-cols-2 gap-2">
 					<Button
 						type="button"
@@ -102,16 +160,16 @@ export function TradeForm() {
 
 				<form onSubmit={handleSubmit} className="space-y-3">
 					<div className="space-y-1.5">
-						<Label htmlFor="price">Price ($)</Label>
+						<Label htmlFor="price">Price ({currency})</Label>
 						<Input
 							id="price"
 							type="number"
-							step="0.01"
-							min="0.01"
+							step={activeParams.tickSize}
+							min={activeParams.tickSize}
 							required
 							value={price}
 							onChange={(e) => setPrice(e.target.value)}
-							placeholder="197.00"
+							placeholder={activeParams.basePrice.toFixed(2)}
 							className="font-mono"
 						/>
 					</div>
@@ -121,8 +179,8 @@ export function TradeForm() {
 						<Input
 							id="quantity"
 							type="number"
-							step="1"
-							min="1"
+							step={activeParams.lotSize}
+							min={activeParams.lotSize}
 							required
 							value={quantity}
 							onChange={(e) => setQuantity(e.target.value)}
@@ -135,18 +193,23 @@ export function TradeForm() {
 						<p className="px-1 text-xs text-muted-foreground">
 							Total:{' '}
 							<span className="font-mono text-foreground">
-								${(parseFloat(price) * parseInt(quantity, 10) || 0).toFixed(2)}
+								{formatInstrumentPrice(
+									parseFloat(price) * parseInt(quantity, 10) || 0,
+									activeSymbol,
+								)}
 							</span>
 						</p>
 					)}
 
 					<Button
 						type="submit"
-						disabled={loading || !user}
+						disabled={loading || !user || !!activeParams.isHalted}
 						variant={isBuy ? 'default' : 'destructive'}
 						className="w-full"
 					>
-						{loading ? 'Placing...' : `${isBuy ? 'Buy' : 'Sell'} Order`}
+						{loading
+							? 'Placing...'
+							: `${isBuy ? 'Buy' : 'Sell'} ${activeSymbol}`}
 					</Button>
 				</form>
 
@@ -196,8 +259,17 @@ export function TradeForm() {
 									</p>
 								</div>
 								<div className="rounded-md border bg-muted/30 p-3">
-									<p className="text-xs text-muted-foreground">Stocks</p>
-									<p className="mt-1 font-mono text-sm font-medium">{portfolio.stocks}</p>
+									<p className="text-xs text-muted-foreground">
+										{activeSymbol} Holdings
+									</p>
+									<p className="mt-1 font-mono text-sm font-medium">
+										{symbolHolding}
+										{lockedHolding > 0 && (
+											<span className="ml-1 text-[11px] text-muted-foreground">
+												({lockedHolding} locked)
+											</span>
+										)}
+									</p>
 								</div>
 							</div>
 						</div>
