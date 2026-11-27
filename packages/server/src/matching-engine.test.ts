@@ -891,6 +891,54 @@ describe('Multi-Symbol Recent Trades & Tickers (FR-04 / S3-04)', () => {
     });
 });
 
+describe('Dual-Engine Latency Telemetry (S4-03 / NR-04)', () => {
+    it('broadcasts high-resolution nanosecond matching telemetry on every executed trade', () => {
+        const engine = new MatchingEngine();
+        const telemetryEvents: Array<{ symbol: string; matchingLatencyNs: number; matchingLatencyUs: number; dbSettlementLatencyMs: number }> = [];
+
+        engine.onExecutionTelemetry = (telemetry, symbol) => {
+            telemetryEvents.push({
+                symbol,
+                matchingLatencyNs: telemetry.matchingLatencyNs,
+                matchingLatencyUs: telemetry.matchingLatencyUs,
+                dbSettlementLatencyMs: telemetry.dbSettlementLatencyMs,
+            });
+        };
+
+        engine.placeOrder({
+            id: uuidv4(),
+            userId: 'maker-1',
+            symbol: 'TCS',
+            side: 'sell',
+            price: 3500,
+            quantity: 10,
+            timestamp: 1,
+        });
+
+        // Resting order should not broadcast trade telemetry
+        expect(telemetryEvents).toHaveLength(0);
+
+        const res = engine.placeOrder({
+            id: uuidv4(),
+            userId: 'taker-1',
+            symbol: 'TCS',
+            side: 'buy',
+            price: 3500,
+            quantity: 10,
+            timestamp: 2,
+        });
+
+        expect('success' in res && res.success).toBeTruthy();
+        expect(telemetryEvents).toHaveLength(1);
+        expect(telemetryEvents[0].symbol).toBe('TCS');
+        expect(telemetryEvents[0].matchingLatencyNs).toBeGreaterThan(0);
+        expect(telemetryEvents[0].matchingLatencyUs).toBeGreaterThanOrEqual(0);
+        expect(telemetryEvents[0].dbSettlementLatencyMs).toBe(0);
+        expect(engine.getRecentTelemetry('TCS')).toHaveLength(1);
+    });
+});
+
+
 
 
 
