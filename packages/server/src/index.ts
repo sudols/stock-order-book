@@ -229,6 +229,65 @@ app.get('/api/wal/status', async (_req, res) => {
   }
 });
 
+// ── Event Sourcing Time-Travel Replay API (NR-03 / S4-02) ──
+app.get('/api/replay/events', async (req, res) => {
+  try {
+    const symbol =
+      typeof req.query.symbol === 'string' && req.query.symbol.trim()
+        ? req.query.symbol.trim().toUpperCase()
+        : undefined;
+    const fromSeqRaw = req.query.fromSeq !== undefined ? Number(req.query.fromSeq) : undefined;
+    const toSeqRaw = req.query.toSeq !== undefined ? Number(req.query.toSeq) : undefined;
+    const limitRaw = req.query.limit !== undefined ? Number(req.query.limit) : 500;
+
+    const fromSeq = Number.isFinite(fromSeqRaw) ? fromSeqRaw : undefined;
+    const toSeq = Number.isFinite(toSeqRaw) ? toSeqRaw : undefined;
+    const limit = Number.isFinite(limitRaw) ? Math.min(Math.max(1, limitRaw), 2000) : 500;
+
+    const events = await walRecoveryService.fetchEvents({
+      symbol,
+      fromSeq,
+      toSeq,
+      limit,
+    });
+
+    // If querying a sub-window starting after sequence 1, reconstruct the exact book snapshot
+    // right before `fromSeq` so client scrubbing remains 100% deterministic.
+    let initialOrders: any[] = [];
+    if (symbol && fromSeq !== undefined && fromSeq > 1) {
+      const priorEvents = await walRecoveryService.fetchEvents({
+        symbol,
+        toSeq: fromSeq - 1,
+      });
+      if (priorEvents.length > 0) {
+        const tempBook = new OrderBook(symbol);
+        const tempEngine = new MatchingEngine(new Map([[symbol, tempBook]]));
+        walRecoveryService.replayEventsToEngine(tempEngine, priorEvents);
+        initialOrders = [
+          ...tempBook.getTop10Bids(),
+          ...tempBook.getTop10Asks(),
+        ];
+      }
+    }
+
+    const minSequenceNo = events.length > 0 ? events[0].sequenceNo : null;
+    const maxSequenceNo = events.length > 0 ? events[events.length - 1].sequenceNo : null;
+
+    res.status(200).json({
+      symbol: symbol ?? 'ALL',
+      fromSeq: fromSeq ?? null,
+      toSeq: toSeq ?? null,
+      count: events.length,
+      minSequenceNo,
+      maxSequenceNo,
+      initialOrders,
+      events,
+    });
+  } catch (err: any) {
+    res.status(500).json({ error: 'Failed to fetch replay events', details: err?.message || String(err) });
+  }
+});
+
 app.post('/api/test/simulate-crash', async (req, res) => {
   const mode = req.body?.mode === 'soft_crash' ? 'soft_crash' : 'sigkill';
   console.warn(`[WAL-LAB] 💥 Simulated crash triggered (mode=${mode}, pid=${process.pid})`);
