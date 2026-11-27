@@ -43,26 +43,26 @@ S4-01 [WAL Crash Recovery] ──► S4-02 [Time-Travel Replay]
 
 ---
 
-### Feature Card: `S4-02` — Deterministic Time-Travel Replay ("Market Flight Recorder") (`NR-03`)
-- **Status:** `[ ] PENDING`
+### Feature Card: [x] `S4-02` — Deterministic Time-Travel Replay ("Market Flight Recorder") (`NR-03`)
+- **Status:** `[x] COMPLETED`
 - **Owner:** Sameer Bhati (`S24BCAU0106`)
 - **Target Branch:** `feat/S4-02-time-travel-replay`
 - **Prerequisites:** `S4-01`
 - **Scope & Implementation Details:**
-  1. Build Event Sourcing Replay API:
-     - `GET /api/replay/events?symbol=INFY&fromSeq=100&toSeq=200`: Fetches sequential event stream.
-  2. Frontend Flight Recorder Scrubber:
-     - Interactive scrubber timeline at the bottom of the dashboard.
-     - Play, pause, step forward, step backward buttons.
-     - Speed multipliers: $0.25\times$, $0.5\times$, $1.0\times$, $2.0\times$.
-  3. Visual Queue Depletion:
-     - Watch resting orders get queued, partially eaten, or canceled in slow motion.
+  - [x] 1. Build Event Sourcing Replay API:
+    - `GET /api/replay/events?symbol=INFY&fromSeq=100&toSeq=200`: Fetches sequential event stream.
+  - [x] 2. Frontend Flight Recorder Scrubber:
+    - Interactive scrubber timeline at the bottom of the dashboard.
+    - Play, pause, step forward, step backward buttons.
+    - Speed multipliers: $0.25\times$, $0.5\times$, $1.0\times$, $2.0\times$.
+  - [x] 3. Visual Queue Depletion:
+    - Watch resting orders get queued, partially eaten, or canceled in slow motion.
 - **Files Involved:**
-  - Create: `packages/client/src/components/TimeTravelScrubber.tsx`
-  - Modify: `packages/client/src/store.ts`
+  - [x] Created: `packages/client/src/components/TimeTravelScrubber.tsx`, `packages/client/src/lib/wal-replay.ts`
+  - [x] Modified: `packages/client/src/store.ts`, `packages/client/src/components/OrderBook.tsx`, `packages/client/src/App.tsx`, `packages/client/src/index.css`, `packages/server/src/index.ts`
 - **Acceptance Criteria (Definition of Done):**
-  - [ ] Dragging the scrubber slider smoothly shifts the order book UI to the exact historical book state at that sequence number.
-  - [ ] Pausing live feed freezes live sockets and enters playback mode with an indicator banner.
+  - [x] Dragging the scrubber slider smoothly shifts the order book UI to the exact historical book state at that sequence number.
+  - [x] Pausing live feed freezes live sockets and enters playback mode with an indicator banner.
 
 ---
 
