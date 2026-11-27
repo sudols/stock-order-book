@@ -131,6 +131,11 @@ Standardized root scripts enable both human developers and AI assistants to exec
 | `pnpm bench:dual`| Run matching engine throughput comparison benchmark (Naive vs Baseline vs Optimized) |
 | `pnpm replay:l3` | Run deterministic Level 3 (L3) order book replay for TSLA |
 
+### Auth Gate & Cloudflare Turnstile (Browser Verification Rules)
+- The frontend dashboard (`packages/client/src/components/AuthGate.tsx`) enforces **Firebase Authentication** paired with **Cloudflare Turnstile** (`POST /api/verify-turnstile` in `packages/server/src/index.ts`).
+- Local development uses Cloudflare's always-passing test keys in `.env.example` (`VITE_TURNSTILE_SITE_KEY=1x00000000000000000000AA` and `TURNSTILE_SECRET_KEY=1x0000000000000000000000000000000AA`).
+- **Agent Rule:** Automated/browser agents inspecting `http://localhost:5173` MUST NOT attempt to solve, click through, compute, or bypass Cloudflare Turnstile or auth checks. When the browser lands on `AuthGate`, stop and ask the user to sign in and complete verification in the browser pane before resuming UI inspection.
+
 ---
 
 ## 🚀 6. Multi-Chat Protocol: How to Work on a Feature
