@@ -9,6 +9,7 @@ import {
 	type CollisionNode,
 	type CollisionTier,
 	type ExecutionTrace,
+	type ExecutionTelemetry,
 	type SupportedSymbol,
 	type WalMatchPayload,
 	DEFAULT_MARKET_PARAMS,
@@ -134,11 +135,13 @@ export class MatchingEngine {
 	private recentTrades: Map<string, Trade[]> = new Map();
 	private lastTradedPrices: Map<string, number> = new Map();
 	private lastPushTimestamps: Map<string, number> = new Map();
+	private recentTelemetry: Map<string, ExecutionTelemetry[]> = new Map();
 	public defaultSymbol: string = 'DEFAULT';
 
 	public onPriceHistoryPush?: (item: PriceHistoryItem, symbol: string) => void;
 	public onPriceHistorySnapshot?: (history: PriceHistoryItem[], symbol: string) => void;
 	public onTradeExecuted?: (trade: Trade, symbol: string) => void;
+	public onExecutionTelemetry?: (telemetry: ExecutionTelemetry, symbol: string) => void;
 
 	constructor(
 		booksOrBook?: OrderBook | Map<string, OrderBook> | Record<string, OrderBook>,
@@ -334,6 +337,20 @@ export class MatchingEngine {
 		return tickers;
 	}
 
+	/**
+	 * Get recent latency telemetry samples for a symbol (newest first).
+	 */
+	public getRecentTelemetry(symbol: string = this.defaultSymbol, limit: number = 30): ExecutionTelemetry[] {
+		const list = this.recentTelemetry.get(symbol) ?? [];
+		return list.slice(0, Math.max(0, limit));
+	}
+
+	private recordTelemetry(symbol: string, telemetry: ExecutionTelemetry): void {
+		const existing = this.recentTelemetry.get(symbol) ?? [];
+		this.recentTelemetry.set(symbol, [telemetry, ...existing].slice(0, 50));
+		this.onExecutionTelemetry?.(telemetry, symbol);
+	}
+
 	private recordTradeExecution(symbol: string, trade: Trade): void {
 		const existing = this.recentTrades.get(symbol) ?? [];
 		const updated = [trade, ...existing].slice(0, MAX_RECENT_TRADES_PER_SYMBOL);
@@ -384,7 +401,7 @@ export class MatchingEngine {
 	 */
 	placeOrder(
 		order: Order,
-	): Result<{ trades: Trade[]; remainingOrder: Order | null; executionTrace?: ExecutionTrace }> {
+	): Result<{ trades: Trade[]; remainingOrder: Order | null; executionTrace?: ExecutionTrace; telemetry?: ExecutionTelemetry }> {
 		const symbol = order.symbol || this.defaultSymbol;
 		const isMarket = order.orderType === 'MARKET';
 
@@ -460,10 +477,11 @@ export class MatchingEngine {
 		// ── Retrieve OrderBook for Symbol ───────────────────
 		const book = this.getOrCreateOrderBook(symbol);
 
-		// ── Matching loop ──────────────────────────────────
+		// ── Matching loop (timed in nanoseconds) ───────────
 		const trades: Trade[] = [];
 		const traceRecorder = new ExecutionTraceRecorder();
 		let remainingQty = order.quantity;
+		const matchStartNs = process.hrtime.bigint();
 
 		while (remainingQty > 0) {
 			const opposite =
@@ -513,6 +531,26 @@ export class MatchingEngine {
 			}
 			this.recordTradeExecution(symbol, trade);
 		}
+		const matchEndNs = process.hrtime.bigint();
+		const matchingLatencyNs = Number(matchEndNs - matchStartNs);
+		const matchingLatencyUs = Number((matchingLatencyNs / 1000).toFixed(3));
+
+		let telemetry: ExecutionTelemetry | undefined;
+		if (trades.length > 0) {
+			const nowTs = Date.now();
+			telemetry = {
+				symbol,
+				tradeId: trades[trades.length - 1].id,
+				matchingLatencyNs,
+				matchingLatencyUs,
+				dbSettlementLatencyMs: 0,
+				serverBroadcastTimestamp: nowTs,
+				totalEngineLatencyMs: Number((matchingLatencyNs / 1_000_000).toFixed(4)),
+				tradeCount: trades.length,
+				timestamp: nowTs,
+			};
+			this.recordTelemetry(symbol, telemetry);
+		}
 
 		const executionTrace = traceRecorder.build(order, symbol, remainingQty);
 
@@ -525,6 +563,7 @@ export class MatchingEngine {
 					trades,
 					remainingOrder: restingOrder,
 					...(executionTrace ? { executionTrace } : {}),
+					...(telemetry ? { telemetry } : {}),
 				},
 			};
 		}
@@ -534,6 +573,7 @@ export class MatchingEngine {
 				trades,
 				remainingOrder: null,
 				...(executionTrace ? { executionTrace } : {}),
+				...(telemetry ? { telemetry } : {}),
 			},
 		};
 	}
@@ -551,6 +591,7 @@ export class MatchingEngine {
 			remainingOrder: Order | null;
 			settlement?: SettlementResult;
 			executionTrace?: ExecutionTrace;
+			telemetry?: ExecutionTelemetry;
 		}>
 	> {
 		const symbol = order.symbol || this.defaultSymbol;
@@ -627,6 +668,7 @@ export class MatchingEngine {
 		const walMatchRecords: WalMatchPayload[] = [];
 		const traceRecorder = new ExecutionTraceRecorder();
 		let remainingQty = order.quantity;
+		const matchStartNs = process.hrtime.bigint();
 
 		while (remainingQty > 0) {
 			const opposite =
@@ -684,11 +726,16 @@ export class MatchingEngine {
 				opposite.quantity -= tradeQty;
 			}
 		}
+		const matchEndNs = process.hrtime.bigint();
+		const matchingLatencyNs = Number(matchEndNs - matchStartNs);
+		const matchingLatencyUs = Number((matchingLatencyNs / 1000).toFixed(3));
 
 		// ── Multi-Counterparty Atomic Settlement (S2-05) ────
 		let settlement: SettlementResult | undefined;
+		let dbSettlementLatencyMs = 0;
 
 		if (trades.length > 0 && this.portfolioManager) {
+			const dbStartNs = process.hrtime.bigint();
 			try {
 				settlement = await this.portfolioManager.settleTradesAtomic({
 					trades,
@@ -712,6 +759,10 @@ export class MatchingEngine {
 				}
 				return { error: err.message || 'Atomic settlement failed' };
 			}
+			const dbEndNs = process.hrtime.bigint();
+			dbSettlementLatencyMs = Number(
+				(Number(dbEndNs - dbStartNs) / 1_000_000).toFixed(3),
+			);
 		}
 
 		for (const t of trades) {
@@ -742,7 +793,9 @@ export class MatchingEngine {
 		}
 
 		// ── Persist Write-Ahead Log (WAL) Events (NR-06 / S4-01) ──
+		let walPersistLatencyMs = 0;
 		if (this.walService) {
+			const walStartNs = process.hrtime.bigint();
 			const walEvents: WalEventInput[] = [
 				{
 					symbolId: symbol,
@@ -768,6 +821,31 @@ export class MatchingEngine {
 			}
 
 			await this.walService.appendEvents(walEvents);
+			const walEndNs = process.hrtime.bigint();
+			walPersistLatencyMs = Number(
+				(Number(walEndNs - walStartNs) / 1_000_000).toFixed(3),
+			);
+		}
+
+		let telemetry: ExecutionTelemetry | undefined;
+		if (trades.length > 0) {
+			const nowTs = Date.now();
+			const totalEngineLatencyMs = Number(
+				(matchingLatencyNs / 1_000_000 + dbSettlementLatencyMs + walPersistLatencyMs).toFixed(3),
+			);
+			telemetry = {
+				symbol,
+				tradeId: trades[trades.length - 1].id,
+				matchingLatencyNs,
+				matchingLatencyUs,
+				dbSettlementLatencyMs,
+				walPersistLatencyMs,
+				serverBroadcastTimestamp: nowTs,
+				totalEngineLatencyMs,
+				tradeCount: trades.length,
+				timestamp: nowTs,
+			};
+			this.recordTelemetry(symbol, telemetry);
 		}
 
 		return {
@@ -776,6 +854,7 @@ export class MatchingEngine {
 				remainingOrder: restingOrder,
 				settlement,
 				...(executionTrace ? { executionTrace } : {}),
+				...(telemetry ? { telemetry } : {}),
 			},
 		};
 	}

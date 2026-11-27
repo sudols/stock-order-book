@@ -157,6 +157,21 @@ export interface DepthLevel {
   cumulativeVolume: number;
 }
 
+// ─── Dual-Engine Latency Telemetry (NR-04 / S4-03) ───────
+export interface ExecutionTelemetry {
+  symbol: string;
+  tradeId: string;
+  matchingLatencyNs: number;
+  matchingLatencyUs: number;
+  dbSettlementLatencyMs: number;
+  walPersistLatencyMs?: number;
+  networkLatencyMs?: number;
+  serverBroadcastTimestamp: number;
+  totalEngineLatencyMs: number;
+  tradeCount: number;
+  timestamp: number;
+}
+
 // ─── AI Tutor Types (NR-02) ───────────────────────────────
 export interface ToolCallAudit {
   id: string;

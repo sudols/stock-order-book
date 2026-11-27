@@ -98,6 +98,13 @@ matchingEngine.onTradeExecuted = (trade, symbol) => {
   io.to('tickers').emit('symbolTickerUpdate', matchingEngine.getSymbolTicker(symbol));
 };
 
+// Broadcast dual-engine execution latency telemetry on every trade (NR-04 / S4-03)
+matchingEngine.onExecutionTelemetry = (telemetry, symbol) => {
+  const payload = { ...telemetry, symbol, serverBroadcastTimestamp: Date.now() };
+  io.to(`trades:${symbol}`).emit('executionTelemetry', payload);
+  io.to(`orderbook:${symbol}`).emit('executionTelemetry', payload);
+};
+
 io.on('connection', (socket) => {
   console.log(`[ws] client connected: ${socket.id}`);
 
@@ -126,6 +133,14 @@ io.on('connection', (socket) => {
   // Send default symbol snapshot and all symbol tickers on initial connection
   socket.emit('orderbookSnapshot', buildOrderBookSnapshot(DEFAULT_SYMBOL));
   socket.emit('symbolTickers', matchingEngine.getAllSymbolTickers());
+
+  // Lightweight WebSocket RTT probe for accurate Network Transport Latency telemetry (NR-04)
+  socket.on('telemetry:ping', (clientTs: number, ack?: (serverTs: number) => void) => {
+    if (typeof ack === 'function') {
+      ack(Date.now());
+    }
+    socket.emit('telemetry:pong', { clientTs, serverTs: Date.now() });
+  });
 
   // Agentic AI Tutor conversation handler (NR-02)
   socket.on('aiTutor:ask', async (data: { message: string; symbol?: string }, callback) => {
