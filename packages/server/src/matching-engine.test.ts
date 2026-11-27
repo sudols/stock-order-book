@@ -753,5 +753,144 @@ describe('S3-03 Order Book Imbalance (OBI)', () => {
     });
 });
 
+describe('Multi-Symbol Recent Trades & Tickers (FR-04 / S3-04)', () => {
+    it('tracks recent trades, LTP, and ticker deltas independently per symbol with zero cross-symbol bleed', () => {
+        const engine = new MatchingEngine();
+        const executedHooks: Array<{ symbol: string; price: number; qty: number }> = [];
+        engine.onTradeExecuted = (trade, symbol) => {
+            executedHooks.push({ symbol, price: trade.price, qty: trade.quantity });
+        };
+
+        // Initial tickers before any trades
+        const initialTickers = engine.getAllSymbolTickers();
+        expect(initialTickers['TCS'].ltp).toBeNull();
+        expect(initialTickers['TCS'].basePrice).toBe(3500);
+        expect(initialTickers['TCS'].lowerBand).toBe(3150);
+        expect(initialTickers['TCS'].upperBand).toBe(3850);
+        expect(initialTickers['TCS'].change).toBe(0);
+        expect(initialTickers['TCS'].changePct).toBe(0);
+
+        expect(initialTickers['INFY'].ltp).toBeNull();
+        expect(initialTickers['INFY'].lowerBand).toBe(1350);
+        expect(initialTickers['INFY'].upperBand).toBe(1650);
+
+        // Execute a trade on TCS at 3535.00 (+1.00% over 3500 basePrice)
+        engine.placeOrder({
+            id: uuidv4(),
+            userId: 'seller-tcs',
+            symbol: 'TCS',
+            side: 'sell',
+            price: 3535,
+            quantity: 4,
+            timestamp: Date.now(),
+        });
+        engine.placeOrder({
+            id: uuidv4(),
+            userId: 'buyer-tcs',
+            symbol: 'TCS',
+            side: 'buy',
+            price: 3535,
+            quantity: 4,
+            timestamp: Date.now(),
+        });
+
+        // Execute a trade on INFY at 1485.00 (-1.00% below 1500 basePrice)
+        engine.placeOrder({
+            id: uuidv4(),
+            userId: 'seller-infy',
+            symbol: 'INFY',
+            side: 'sell',
+            price: 1485,
+            quantity: 3,
+            timestamp: Date.now(),
+        });
+        engine.placeOrder({
+            id: uuidv4(),
+            userId: 'buyer-infy',
+            symbol: 'INFY',
+            side: 'buy',
+            price: 1485,
+            quantity: 3,
+            timestamp: Date.now(),
+        });
+
+        // Verify per-symbol isolation in recentTrades
+        const tcsTrades = engine.getRecentTrades('TCS');
+        const infyTrades = engine.getRecentTrades('INFY');
+        const relianceTrades = engine.getRecentTrades('RELIANCE');
+
+        expect(tcsTrades).toHaveLength(1);
+        expect(tcsTrades[0].symbol).toBe('TCS');
+        expect(tcsTrades[0].price).toBe(3535);
+        expect(tcsTrades[0].quantity).toBe(4);
+
+        expect(infyTrades).toHaveLength(1);
+        expect(infyTrades[0].symbol).toBe('INFY');
+        expect(infyTrades[0].price).toBe(1485);
+        expect(infyTrades[0].quantity).toBe(3);
+
+        expect(relianceTrades).toHaveLength(0);
+
+        // Verify LTP and Ticker calculations
+        expect(engine.getLastTradedPrice('TCS')).toBe(3535);
+        expect(engine.getLastTradedPrice('INFY')).toBe(1485);
+        expect(engine.getLastTradedPrice('RELIANCE')).toBeNull();
+
+        const updatedTickers = engine.getAllSymbolTickers();
+        expect(updatedTickers['TCS'].ltp).toBe(3535);
+        expect(updatedTickers['TCS'].change).toBe(35);
+        expect(updatedTickers['TCS'].changePct).toBe(1);
+
+        expect(updatedTickers['INFY'].ltp).toBe(1485);
+        expect(updatedTickers['INFY'].change).toBe(-15);
+        expect(updatedTickers['INFY'].changePct).toBe(-1);
+
+        expect(updatedTickers['HDFCBANK'].ltp).toBeNull();
+        expect(executedHooks).toEqual([
+            { symbol: 'TCS', price: 3535, qty: 4 },
+            { symbol: 'INFY', price: 1485, qty: 3 },
+        ]);
+
+        // clearAll resets recentTrades & LTP
+        engine.clearAll();
+        expect(engine.getRecentTrades('TCS')).toHaveLength(0);
+        expect(engine.getLastTradedPrice('TCS')).toBeNull();
+    });
+
+    it('caps recentTrades per symbol at 50 entries newest-first', () => {
+        const engine = new MatchingEngine();
+
+        for (let i = 1; i <= 55; i++) {
+            const price = Number((197 + i * 0.01).toFixed(2));
+            engine.placeOrder({
+                id: uuidv4(),
+                userId: 'seller-tsla',
+                symbol: 'TSLA',
+                side: 'sell',
+                price,
+                quantity: 1,
+                timestamp: i,
+            });
+            engine.placeOrder({
+                id: uuidv4(),
+                userId: 'buyer-tsla',
+                symbol: 'TSLA',
+                side: 'buy',
+                price,
+                quantity: 1,
+                timestamp: i,
+            });
+        }
+
+        const recent50 = engine.getRecentTrades('TSLA', 50);
+        expect(recent50).toHaveLength(50);
+        // Newest trade should be index 0 (price = 197.55)
+        expect(recent50[0].price).toBeCloseTo(197.55, 2);
+        // Default limit = 25
+        expect(engine.getRecentTrades('TSLA')).toHaveLength(25);
+    });
+});
+
+
 
 

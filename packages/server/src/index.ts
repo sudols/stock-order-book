@@ -62,62 +62,69 @@ const io = new SocketServer(server, {
   cors: { origin: '*' },
 });
 
-// Broadcast price history updates to symbol-specific rooms + legacy global
+const DEFAULT_SYMBOL = 'TCS';
+
+function buildOrderBookSnapshot(symbol: string) {
+  const book = matchingEngine.getOrderBook(symbol);
+  return {
+    symbol,
+    bids: book ? book.getTop10Bids() : [],
+    asks: book ? book.getTop10Asks() : [],
+    priceHistory: matchingEngine.getPriceHistory(symbol),
+    obi: book ? book.getOrderBookImbalance(5) : undefined,
+    recentTrades: matchingEngine.getRecentTrades(symbol, 25),
+    ltp: matchingEngine.getLastTradedPrice(symbol),
+    timestamp: Date.now(),
+  };
+}
+
+// Broadcast price history updates strictly to symbol-specific rooms (no cross-symbol leak)
 matchingEngine.onPriceHistoryPush = (item, symbol) => {
   io.to(`priceHistory:${symbol}`).emit('priceHistoryDelta', { ...item, symbol });
-  if (symbol === 'TSLA' || symbol === 'TCS' || symbol === 'DEFAULT') {
-    io.emit('priceHistoryDelta', item);
-  }
 };
 
-// Broadcast compressed array when a compression threshold is hit
+// Broadcast compressed array strictly to symbol-specific room when threshold is hit
 matchingEngine.onPriceHistorySnapshot = (compressedHistory, symbol) => {
-  io.to(`priceHistory:${symbol}`).emit('priceHistorySnapshotSync', compressedHistory);
-  if (symbol === 'TSLA' || symbol === 'TCS' || symbol === 'DEFAULT') {
-    io.emit('priceHistorySnapshotSync', compressedHistory);
-  }
+  io.to(`priceHistory:${symbol}`).emit('priceHistorySnapshotSync', {
+    symbol,
+    history: compressedHistory,
+  });
+};
+
+// Broadcast executed trades to symbol room and real-time ticker updates to tickers room
+matchingEngine.onTradeExecuted = (trade, symbol) => {
+  io.to(`trades:${symbol}`).emit('tradeExecuted', { ...trade, symbol });
+  io.to('tickers').emit('symbolTickerUpdate', matchingEngine.getSymbolTicker(symbol));
 };
 
 io.on('connection', (socket) => {
   console.log(`[ws] client connected: ${socket.id}`);
 
-  // Auto-subscribe to all supported symbols
-  for (const sym of SUPPORTED_SYMBOLS) {
-    socket.join(`orderbook:${sym}`);
-    socket.join(`priceHistory:${sym}`);
-  }
+  // Join ONLY the initial default symbol rooms + global tickers room
+  socket.join(`orderbook:${DEFAULT_SYMBOL}`);
+  socket.join(`priceHistory:${DEFAULT_SYMBOL}`);
+  socket.join(`trades:${DEFAULT_SYMBOL}`);
+  socket.join('tickers');
 
-  // Allow explicit room subscription
+  // Allow explicit room subscription when switching symbols
   socket.on('subscribe', (symbol: string) => {
+    if (typeof symbol !== 'string' || !symbol.trim()) return;
     socket.join(`orderbook:${symbol}`);
     socket.join(`priceHistory:${symbol}`);
-    const book = matchingEngine.getOrderBook(symbol);
-    socket.emit('orderbookSnapshot', {
-      symbol,
-      bids: book ? book.getTop10Bids() : [],
-      asks: book ? book.getTop10Asks() : [],
-      priceHistory: matchingEngine.getPriceHistory(symbol),
-      obi: book ? book.getOrderBookImbalance(5) : undefined,
-      timestamp: Date.now(),
-    });
+    socket.join(`trades:${symbol}`);
+    socket.emit('orderbookSnapshot', buildOrderBookSnapshot(symbol));
   });
 
   socket.on('unsubscribe', (symbol: string) => {
+    if (typeof symbol !== 'string' || !symbol.trim()) return;
     socket.leave(`orderbook:${symbol}`);
     socket.leave(`priceHistory:${symbol}`);
+    socket.leave(`trades:${symbol}`);
   });
 
-  // Send default (TSLA) orderbook snapshot on initial connection
-  const defaultBook = matchingEngine.getOrderBook('TSLA') || matchingEngine.getOrderBook('TCS');
-  const defaultSym = defaultBook?.symbol || 'TSLA';
-  socket.emit('orderbookSnapshot', {
-    symbol: defaultSym,
-    bids: defaultBook ? defaultBook.getTop10Bids() : [],
-    asks: defaultBook ? defaultBook.getTop10Asks() : [],
-    priceHistory: matchingEngine.getPriceHistory(defaultSym),
-    obi: defaultBook ? defaultBook.getOrderBookImbalance(5) : undefined,
-    timestamp: Date.now(),
-  });
+  // Send default symbol snapshot and all symbol tickers on initial connection
+  socket.emit('orderbookSnapshot', buildOrderBookSnapshot(DEFAULT_SYMBOL));
+  socket.emit('symbolTickers', matchingEngine.getAllSymbolTickers());
 
   // Agentic AI Tutor conversation handler (NR-02)
   socket.on('aiTutor:ask', async (data: { message: string; symbol?: string }, callback) => {

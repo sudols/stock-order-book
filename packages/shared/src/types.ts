@@ -49,6 +49,18 @@ export interface OBIMetrics {
   timestamp: number;
 }
 
+// ─── Symbol Ticker (FR-04 / S3-04) ───────────────────────
+export interface SymbolTicker {
+  symbol: string;
+  ltp: number | null;
+  basePrice: number;
+  change: number;
+  changePct: number;
+  lowerBand: number;
+  upperBand: number;
+  timestamp: number;
+}
+
 // ─── OrderBook Snapshot (sent to clients) ────────────────
 export interface OrderBookSnapshot {
   symbol?: string;
@@ -56,6 +68,8 @@ export interface OrderBookSnapshot {
   asks: Order[];
   priceHistory: PriceHistoryItem[];
   obi?: OBIMetrics;
+  recentTrades?: Trade[];
+  ltp?: number | null;
   timestamp: number;
 }
 

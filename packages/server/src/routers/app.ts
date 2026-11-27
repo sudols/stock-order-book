@@ -49,18 +49,13 @@ export function createAppRouter(deps: {
 				obi: book.getOrderBookImbalance(5),
 				timestamp: Date.now(),
 			};
-			// Symbol-specific room broadcast (FR-04)
+			// Symbol-specific room broadcast only (FR-04 / S3-04 — zero cross-symbol bleed)
 			io.to(`orderbook:${symbol}`).emit('orderbookUpdate', update);
-
-			// Backward compatibility: emit globally for default symbol
-			if (symbol === 'TSLA' || symbol === 'TCS' || symbol === 'DEFAULT') {
-				io.emit('orderbookUpdate', update);
-			}
 		}
 		dirtySymbols.clear();
 	}, ORDERBOOK_EMIT_INTERVAL_MS);
 
-	function markOrderbookDirty(symbol: string = 'TSLA') {
+	function markOrderbookDirty(symbol: string = 'TCS') {
 		dirtySymbols.add(symbol);
 	}
 
@@ -70,7 +65,7 @@ export function createAppRouter(deps: {
 			.input(
 				z.object({
 					token: z.string(),
-					symbol: z.string().optional().default('TSLA'),
+					symbol: z.string().optional().default('TCS'),
 					side: z.enum(['buy', 'sell']),
 					price: z.number(),
 					quantity: z.number(),
@@ -79,7 +74,7 @@ export function createAppRouter(deps: {
 			)
 			.mutation(async ({ input }) => {
 				const userId = await verifyFirebaseToken(input.token);
-				const symbol = input.symbol || 'TSLA';
+				const symbol = input.symbol || 'TCS';
 				portfolioManager.initializeUser(userId);
 				await portfolioManager.getPortfolioFromDb(userId, symbol);
 				const order: Order = {
@@ -149,6 +144,8 @@ export function createAppRouter(deps: {
 					bids: book ? book.getTop10Bids() : [],
 					asks: book ? book.getTop10Asks() : [],
 					obi: book ? book.getOrderBookImbalance(5) : undefined,
+					recentTrades: matchingEngine.getRecentTrades(symbol, 25),
+					ltp: matchingEngine.getLastTradedPrice(symbol),
 					timestamp: Date.now(),
 				};
 			}),
@@ -156,6 +153,11 @@ export function createAppRouter(deps: {
 		// ── Get Supported Symbols & Market Parameters (FR-04) ─
 		getSymbols: t.procedure.query(() => {
 			return matchingEngine.getAllMarketParams();
+		}),
+
+		// ── Get Real-Time Symbol Tickers (FR-04 / S3-04) ─────
+		getSymbolTickers: t.procedure.query(() => {
+			return matchingEngine.getAllSymbolTickers();
 		}),
 
 		// ── Extend Market Maker ──────────────────────────────

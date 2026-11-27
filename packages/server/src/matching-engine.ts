@@ -5,9 +5,11 @@ import {
 	type Result,
 	type PriceHistoryItem,
 	type MarketParams,
+	type SymbolTicker,
 	type CollisionNode,
 	type CollisionTier,
 	type ExecutionTrace,
+	type SupportedSymbol,
 	DEFAULT_MARKET_PARAMS,
 	SUPPORTED_SYMBOLS,
 } from '@orderbook/shared';
@@ -121,15 +123,20 @@ class ExecutionTraceRecorder {
  *
  * Runs price-time priority matching per symbol and delegates balance updates to PortfolioManager.
  */
+const MAX_RECENT_TRADES_PER_SYMBOL = 50;
+
 export class MatchingEngine {
 	private orderBooks: Map<string, OrderBook> = new Map();
 	private marketParams: Map<string, MarketParams> = new Map();
 	private priceHistories: Map<string, PriceHistoryItem[]> = new Map();
+	private recentTrades: Map<string, Trade[]> = new Map();
+	private lastTradedPrices: Map<string, number> = new Map();
 	private lastPushTimestamps: Map<string, number> = new Map();
 	public defaultSymbol: string = 'DEFAULT';
 
 	public onPriceHistoryPush?: (item: PriceHistoryItem, symbol: string) => void;
 	public onPriceHistorySnapshot?: (history: PriceHistoryItem[], symbol: string) => void;
+	public onTradeExecuted?: (trade: Trade, symbol: string) => void;
 
 	constructor(
 		booksOrBook?: OrderBook | Map<string, OrderBook> | Record<string, OrderBook>,
@@ -238,6 +245,77 @@ export class MatchingEngine {
 	 */
 	public getPriceHistory(symbol: string = this.defaultSymbol): PriceHistoryItem[] {
 		return this.priceHistories.get(symbol) ?? [];
+	}
+
+	/**
+	 * Get recent trades for a specific symbol (newest first, up to `limit`).
+	 */
+	public getRecentTrades(symbol: string = this.defaultSymbol, limit: number = 25): Trade[] {
+		const trades = this.recentTrades.get(symbol) ?? [];
+		return trades.slice(0, Math.max(0, limit));
+	}
+
+	/**
+	 * Get the last traded price for a specific symbol, or null if no trades have executed yet.
+	 */
+	public getLastTradedPrice(symbol: string = this.defaultSymbol): number | null {
+		return this.lastTradedPrices.get(symbol) ?? null;
+	}
+
+	/**
+	 * Compute real-time ticker summary (LTP, 24h/session change, circuit bands) for a symbol.
+	 */
+	public getSymbolTicker(symbol: string): SymbolTicker {
+		const params =
+			this.marketParams.get(symbol) ??
+			DEFAULT_MARKET_PARAMS[symbol as SupportedSymbol];
+		const basePrice = params?.basePrice ?? 0;
+		const limitPct = params?.circuitLimitPct ?? 10.0;
+		const lowerBand = Number((basePrice * (1 - limitPct / 100)).toFixed(2));
+		const upperBand = Number((basePrice * (1 + limitPct / 100)).toFixed(2));
+		const ltp = this.getLastTradedPrice(symbol);
+		const change =
+			ltp !== null && basePrice > 0 ? Number((ltp - basePrice).toFixed(2)) : 0;
+		const changePct =
+			ltp !== null && basePrice > 0
+				? Number((((ltp - basePrice) / basePrice) * 100).toFixed(2))
+				: 0;
+
+		return {
+			symbol,
+			ltp,
+			basePrice,
+			change,
+			changePct,
+			lowerBand,
+			upperBand,
+			timestamp: Date.now(),
+		};
+	}
+
+	/**
+	 * Compute real-time ticker summaries for all registered symbols.
+	 */
+	public getAllSymbolTickers(): Record<string, SymbolTicker> {
+		const tickers: Record<string, SymbolTicker> = {};
+		for (const sym of this.marketParams.keys()) {
+			tickers[sym] = this.getSymbolTicker(sym);
+		}
+		for (const sym of this.orderBooks.keys()) {
+			if (!tickers[sym] && sym !== 'DEFAULT') {
+				tickers[sym] = this.getSymbolTicker(sym);
+			}
+		}
+		return tickers;
+	}
+
+	private recordTradeExecution(symbol: string, trade: Trade): void {
+		const existing = this.recentTrades.get(symbol) ?? [];
+		const updated = [trade, ...existing].slice(0, MAX_RECENT_TRADES_PER_SYMBOL);
+		this.recentTrades.set(symbol, updated);
+		this.lastTradedPrices.set(symbol, trade.price);
+		this.recordTradePrice(symbol, trade.price);
+		this.onTradeExecuted?.(trade, symbol);
 	}
 
 	private recordTradePrice(symbol: string, price: number) {
@@ -408,7 +486,7 @@ export class MatchingEngine {
 			if (this.portfolioManager) {
 				this.portfolioManager.executeTrade(trade);
 			}
-			this.recordTradePrice(symbol, trade.price);
+			this.recordTradeExecution(symbol, trade);
 		}
 
 		const executionTrace = traceRecorder.build(order, symbol, remainingQty);
@@ -599,10 +677,10 @@ export class MatchingEngine {
 				}
 				return { error: err.message || 'Atomic settlement failed' };
 			}
+		}
 
-			for (const t of trades) {
-				this.recordTradePrice(symbol, t.price);
-			}
+		for (const t of trades) {
+			this.recordTradeExecution(symbol, t);
 		}
 
 		const executionTrace = traceRecorder.build(
@@ -691,6 +769,8 @@ export class MatchingEngine {
 			book.clear();
 		}
 		this.priceHistories.clear();
+		this.recentTrades.clear();
+		this.lastTradedPrices.clear();
 		this.lastPushTimestamps.clear();
 	}
 }

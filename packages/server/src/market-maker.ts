@@ -1,10 +1,13 @@
 import 'dotenv/config';
+import {
+	DEFAULT_MARKET_PARAMS,
+	SUPPORTED_SYMBOLS,
+	type SupportedSymbol,
+} from '@orderbook/shared';
 
 // Config
 const BOT_SECRET_KEY = process.env.BOT_SECRET_KEY || 'mock-market-maker-bot';
-const SYMBOL = 'TCS';
-const SPREAD = 2; // ₹2 spread (multiple of 0.05)
-const BASE_PRICE = 3500;
+const DEFAULT_SYMBOL: SupportedSymbol = 'TCS';
 const ORDER_SIZE_MIN = 1;
 const ORDER_SIZE_MAX = 5;
 const INTERVAL_MS = 500; // New orders every 500ms
@@ -13,6 +16,11 @@ const INTERVAL_MS = 500; // New orders every 500ms
 const randomInt = (min: number, max: number) =>
 	Math.floor(Math.random() * (max - min + 1)) + min;
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+function snapToTick(price: number, tickSize: number): number {
+	const ticks = Math.round(price / tickSize);
+	return Number((ticks * tickSize).toFixed(2));
+}
 
 export class MarketMakerController {
 	private activeUntil: number = 0;
@@ -41,7 +49,7 @@ async function placeOrder(
 	side: 'buy' | 'sell',
 	price: number,
 	quantity: number,
-	symbol: string = SYMBOL,
+	symbol: string = DEFAULT_SYMBOL,
 ) {
 	try {
 		const response = await fetch(`${apiUrl}/placeOrder`, {
@@ -70,36 +78,62 @@ async function placeOrder(
 	}
 }
 
+function quoteSymbol(
+	apiUrl: string,
+	symbol: SupportedSymbol,
+	prices: Record<SupportedSymbol, number>,
+) {
+	const params = DEFAULT_MARKET_PARAMS[symbol];
+	const tick = params.tickSize;
+	const safeBandPct = Math.min(params.circuitLimitPct * 0.5, 5) / 100;
+	const minSafe = params.basePrice * (1 - safeBandPct);
+	const maxSafe = params.basePrice * (1 + safeBandPct);
+
+	// Random walk step scaled to tickSize
+	const stepTicks = randomInt(-4, 4);
+	let nextPrice = snapToTick(prices[symbol] + stepTicks * tick, tick);
+	if (nextPrice < minSafe) nextPrice = snapToTick(minSafe, tick);
+	if (nextPrice > maxSafe) nextPrice = snapToTick(maxSafe, tick);
+	prices[symbol] = nextPrice;
+
+	const spreadHalfTicks = Math.max(1, Math.round(Math.max(tick * 2, params.basePrice * 0.0005) / tick / 2));
+	const bidPrice = snapToTick(Math.max(minSafe, nextPrice - spreadHalfTicks * tick), tick);
+	const askPrice = snapToTick(Math.min(maxSafe, nextPrice + spreadHalfTicks * tick), tick);
+	const qty = randomInt(ORDER_SIZE_MIN, ORDER_SIZE_MAX) * params.lotSize;
+
+	placeOrder(apiUrl, 'buy', bidPrice, qty, symbol);
+	placeOrder(apiUrl, 'sell', askPrice, qty, symbol);
+}
+
 export async function startMarketMaker(apiUrl: string) {
-	console.log(`   Market Maker Bot starting in on-demand mode...`);
+	console.log(`   Market Maker Bot starting in on-demand multi-symbol mode...`);
 	console.log(`   Target: ${apiUrl}`);
-	console.log(`   Spread: $${SPREAD}`);
+	console.log(`   Symbols: ${SUPPORTED_SYMBOLS.join(', ')}`);
 	console.log(`   Interval: ${INTERVAL_MS}ms`);
 
-	let currentPrice = BASE_PRICE;
+	const prices: Record<SupportedSymbol, number> = {
+		TSLA: DEFAULT_MARKET_PARAMS.TSLA.basePrice,
+		TCS: DEFAULT_MARKET_PARAMS.TCS.basePrice,
+		INFY: DEFAULT_MARKET_PARAMS.INFY.basePrice,
+		RELIANCE: DEFAULT_MARKET_PARAMS.RELIANCE.basePrice,
+		HDFCBANK: DEFAULT_MARKET_PARAMS.HDFCBANK.basePrice,
+	};
 
-	// Let it start active for 1 minute on boot so it's already trading when they first load
-	// marketMakerController.activate(60 * 1000);
+	const secondarySymbols: SupportedSymbol[] = SUPPORTED_SYMBOLS.filter(
+		(s) => s !== DEFAULT_SYMBOL,
+	);
+	let secondaryIdx = 0;
 
 	while (true) {
 		try {
 			if (marketMakerController.checkActive()) {
-				// Random walk price
-				const move = Math.random() > 0.5 ? 1 : -1;
-				currentPrice += move;
-				if (currentPrice < 3200) currentPrice = 3200;
-				if (currentPrice > 3800) currentPrice = 3800;
-
-				// Calculate Bid/Ask
-				const bidPrice = currentPrice - Math.floor(SPREAD / 2);
-				const askPrice = currentPrice + Math.ceil(SPREAD / 2);
-
-				// Place Orders
-				const qty = randomInt(ORDER_SIZE_MIN, ORDER_SIZE_MAX);
-
-				// Fire and forget
-				placeOrder(apiUrl, 'buy', bidPrice, qty);
-				placeOrder(apiUrl, 'sell', askPrice, qty);
+				// Always quote primary symbol (TCS) and rotate through secondary symbols
+				quoteSymbol(apiUrl, DEFAULT_SYMBOL, prices);
+				const secSym = secondarySymbols[secondaryIdx % secondarySymbols.length];
+				if (secSym) {
+					quoteSymbol(apiUrl, secSym, prices);
+				}
+				secondaryIdx++;
 
 				await sleep(INTERVAL_MS);
 			} else {
