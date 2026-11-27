@@ -66,24 +66,24 @@ S4-01 [WAL Crash Recovery] ──► S4-02 [Time-Travel Replay]
 
 ---
 
-### Feature Card: `S4-03` — Dual-Engine Latency Telemetry Cockpit (`NR-04`)
-- **Status:** `[ ] PENDING`
+### Feature Card: [x] `S4-03` — Dual-Engine Latency Telemetry Cockpit (`NR-04`)
+- **Status:** `[x] COMPLETED`
 - **Owner:** Apoorva Pandey (`S24BCAU0120`)
 - **Target Branch:** `feat/S4-03-latency-telemetry`
 - **Prerequisites:** `S2-05`
 - **Scope & Implementation Details:**
-  1. High-Resolution Timers (`process.hrtime.bigint()`):
-     - **Matching Engine Latency:** Nanoseconds spent in RAM queue matching ($\approx 1.8 - 2.5\,\mu\text{s}$).
-     - **Database Settlement Latency:** Milliseconds spent committing PostgreSQL ACID transaction ($\approx 2.5 - 4.5\,\text{ms}$).
-     - **Network Transport Latency:** WebSocket packet transit duration ($\approx 10 - 18\,\text{ms}$).
-  2. Live Cockpit Widget:
-     - Real-time side-by-side bar chart / gauges contrasting microsecond in-memory matching vs. millisecond relational durability.
+  - [x] 1. High-Resolution Timers (`process.hrtime.bigint()`):
+    - **Matching Engine Latency:** Nanoseconds spent in RAM queue matching ($\approx 1.8 - 2.5\,\mu\text{s}$).
+    - **Database Settlement Latency:** Milliseconds spent committing PostgreSQL ACID transaction ($\approx 2.5 - 4.5\,\text{ms}$).
+    - **Network Transport Latency:** WebSocket packet transit duration ($\approx 10 - 18\,\text{ms}$).
+  - [x] 2. Live Cockpit Widget:
+    - Real-time side-by-side bar chart / gauges contrasting microsecond in-memory matching vs. millisecond relational durability.
 - **Files Involved:**
-  - Create: `packages/client/src/components/LatencyCockpit.tsx`
-  - Modify: `packages/server/src/matching-engine.ts`, `packages/shared/src/types.ts`
+  - [x] Created: `packages/client/src/components/LatencyCockpit.tsx`
+  - [x] Modified: `packages/server/src/matching-engine.ts`, `packages/shared/src/types.ts`, `packages/server/src/index.ts`, `packages/client/src/store.ts`, `packages/client/src/App.tsx`, `packages/server/src/matching-engine.test.ts`
 - **Acceptance Criteria (Definition of Done):**
-  - [ ] Every trade broadcasts execution telemetry.
-  - [ ] UI telemetry widget displays live running averages of RAM vs. DB vs. Network latencies.
+  - [x] Every trade broadcasts execution telemetry.
+  - [x] UI telemetry widget displays live running averages of RAM vs. DB vs. Network latencies.
 
 ---
 
