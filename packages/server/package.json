@@ -18,6 +18,7 @@
     "db:seed": "tsx src/db/seed.ts",
     "db:reset": "tsx src/db/migrate.ts && tsx src/db/seed.ts",
     "replay": "tsx src/replay-cli.ts",
+    "lab:concurrency": "tsx src/scripts/concurrency-lab.ts",
     "data:download": "bash scripts/download-trades-lob.sh"
   },
   "dependencies": {

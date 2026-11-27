@@ -13,7 +13,8 @@
     "db:reset": "pnpm --filter @orderbook/server db:migrate && pnpm --filter @orderbook/server db:seed",
     "db:audit": "pnpm --filter @orderbook/server test src/db/spec-audit.test.ts",
     "bench:dual": "pnpm --filter @orderbook/server timing",
-    "replay:l3": "pnpm --filter @orderbook/server replay --symbol TSLA --speed 5"
+    "replay:l3": "pnpm --filter @orderbook/server replay --symbol TSLA --speed 5",
+    "lab:concurrency": "pnpm --filter @orderbook/server lab:concurrency"
   },
   "engines": {
     "node": ">=18"
