@@ -87,26 +87,27 @@ S4-01 [WAL Crash Recovery] ──► S4-02 [Time-Travel Replay]
 
 ---
 
-### Feature Card: `S4-04` — Concurrency & Lock Contention Student Lab (`NR-08`)
-- **Status:** `[ ] PENDING`
+### Feature Card: [x] `S4-04` — Concurrency & Lock Contention Student Lab (`NR-08`)
+- **Status:** `[x] COMPLETED`
 - **Owner:** Apoorva Pandey (`S24BCAU0120`) / Sameer Bhati (`S24BCAU0106`)
 - **Target Branch:** `feat/S4-04-concurrency-lab`
 - **Prerequisites:** `S2-05`
 - **Scope & Implementation Details:**
-  1. Automated Concurrency Benchmark Runner:
-     - Script that spawns 50 parallel asynchronous clients submitting simultaneous market buy orders targeting the exact same resting ask order.
-  2. Isolation Level Experimentation:
-     - Toggle between `READ COMMITTED`, `REPEATABLE READ`, and `SERIALIZABLE`.
-     - Measure and report:
-       - Row lock wait time.
-       - Serialization failure / rollback rate.
-       - Effective throughput (commits/sec).
-  3. Pre-configured student laboratory exercises with step-by-step PDF/Markdown lab guides.
+  - [x] 1. Automated Concurrency Benchmark Runner:
+    - Script that spawns 50 parallel asynchronous clients submitting simultaneous market buy orders targeting the exact same resting ask order.
+  - [x] 2. Isolation Level Experimentation:
+    - Toggle between `READ COMMITTED`, `REPEATABLE READ`, and `SERIALIZABLE`.
+    - Measure and report:
+      - Row lock wait time.
+      - Serialization failure / rollback rate.
+      - Effective throughput (commits/sec).
+  - [x] 3. Pre-configured student laboratory exercises with step-by-step PDF/Markdown lab guides.
 - **Files Involved:**
-  - Create: `packages/server/src/scripts/concurrency-lab.ts`, `docs/labs/concurrency-lab.md`
+  - [x] Created: `packages/server/src/scripts/concurrency-lab.ts`, `packages/server/src/scripts/concurrency-lab.test.ts`, `docs/labs/concurrency-lab.md`
+  - [x] Modified: `package.json`, `packages/server/package.json`
 - **Acceptance Criteria (Definition of Done):**
-  - [ ] Running the script demonstrates measurable serialization anomalies under `READ COMMITTED` and zero anomalies with retries under `REPEATABLE READ`.
-  - [ ] Lab results exportable as a clean benchmark report for academic submission.
+  - [x] Running the script demonstrates measurable serialization anomalies under `READ COMMITTED` and zero anomalies with retries under `REPEATABLE READ`.
+  - [x] Lab results exportable as a clean benchmark report for academic submission.
 
 ---
 
