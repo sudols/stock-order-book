@@ -134,16 +134,19 @@ export function reconstructBookStateAtIndex(
         }
 
         const trade = payload.trade;
+        const tradeTs = trade.timestamp || Date.now();
         recentTrades = [trade, ...recentTrades].slice(0, 25);
         ltp = trade.price;
         priceHistory.push({
-          time: new Date(trade.timestamp || Date.now()).toLocaleTimeString([], {
+          time: new Date(tradeTs).toLocaleTimeString([], {
             hour: '2-digit',
             minute: '2-digit',
             second: '2-digit',
           }),
           price: trade.price,
           symbol,
+          timestamp: tradeTs,
+          seq: i + 1,
         });
 
         if (isCurrent) {

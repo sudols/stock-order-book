@@ -1,7 +1,7 @@
 import { initTRPC } from '@trpc/server';
 import { z } from 'zod';
 import { v4 as uuidv4 } from 'uuid';
-import type { Order } from '@orderbook/shared';
+import type { MarketFeedConfig, Order } from '@orderbook/shared';
 import { verifyFirebaseToken } from '../middleware/auth.js';
 import type { MatchingEngine } from '../matching-engine.js';
 import type { PortfolioManager } from '../portfolio-manager.js';
@@ -27,6 +27,8 @@ export function createAppRouter(deps: {
 	io: SocketServer;
 	ledgerService?: LedgerService;
 	aiTutorService?: AITutorService;
+	markOrderbookDirty?: (symbol: string) => void;
+	onFeedConfigChanged?: (feed: MarketFeedConfig) => void;
 }) {
 	const {
 		matchingEngine,
@@ -34,29 +36,38 @@ export function createAppRouter(deps: {
 		io,
 		ledgerService = defaultLedgerService,
 		aiTutorService = initializeAITutorService(matchingEngine),
+		markOrderbookDirty: externalMarkDirty,
+		onFeedConfigChanged,
 	} = deps;
 
 	const dirtySymbols = new Set<string>();
 
-	setInterval(() => {
-		if (dirtySymbols.size === 0) return;
-		for (const symbol of dirtySymbols) {
-			const book = matchingEngine.getOrderBook(symbol);
-			if (!book) continue;
-			const update = {
-				symbol,
-				bids: book.getTop10Bids(),
-				asks: book.getTop10Asks(),
-				obi: book.getOrderBookImbalance(5),
-				timestamp: Date.now(),
-			};
-			// Symbol-specific room broadcast only (FR-04 / S3-04 — zero cross-symbol bleed)
-			io.to(`orderbook:${symbol}`).emit('orderbookUpdate', update);
-		}
-		dirtySymbols.clear();
-	}, ORDERBOOK_EMIT_INTERVAL_MS);
+	if (!externalMarkDirty) {
+		const fallbackTimer = setInterval(() => {
+			if (dirtySymbols.size === 0) return;
+			for (const symbol of dirtySymbols) {
+				const book = matchingEngine.getOrderBook(symbol);
+				if (!book) continue;
+				const update = {
+					symbol,
+					bids: book.getTop10Bids(),
+					asks: book.getTop10Asks(),
+					obi: book.getOrderBookImbalance(5),
+					timestamp: Date.now(),
+				};
+				// Symbol-specific room broadcast only (FR-04 / S3-04 — zero cross-symbol bleed)
+				io.to(`orderbook:${symbol}`).emit('orderbookUpdate', update);
+			}
+			dirtySymbols.clear();
+		}, ORDERBOOK_EMIT_INTERVAL_MS);
+		fallbackTimer.unref?.();
+	}
 
 	function markOrderbookDirty(symbol: string = 'TCS') {
+		if (externalMarkDirty) {
+			externalMarkDirty(symbol);
+			return;
+		}
 		dirtySymbols.add(symbol);
 	}
 
@@ -179,6 +190,100 @@ export function createAppRouter(deps: {
 				return { success: true };
 			}),
 
+		// ── Multi-Agent Bot Simulator Controls ───────────────
+		bots: t.router({
+			getState: t.procedure.query(() => {
+				return marketMakerController.getState();
+			}),
+
+			updateConfig: t.procedure
+				.input(
+					z.object({
+						token: z.string(),
+						regime: z
+							.enum([
+								'NORMAL',
+								'BULL_RALLY',
+								'BEAR_CRASH',
+								'HIGH_VOLATILITY',
+								'WHALE_ACCUMULATION',
+								'SIDEWAYS_CHOP',
+							])
+							.optional(),
+						intervalMs: z.number().min(150).max(2500).optional(),
+						driftBpsPerTick: z.number().min(-50).max(50).optional(),
+						volatilityMultiplier: z.number().min(0.2).max(5.0).optional(),
+						spreadTicks: z.number().int().min(1).max(30).optional(),
+						inventorySkewFactor: z.number().min(0).max(2.0).optional(),
+						fairValueOverrides: z.record(z.string(), z.number()).optional(),
+						personas: z
+							.record(
+								z.enum([
+									'MARKET_MAKER',
+									'WHALE',
+									'RETAIL',
+									'MEDIUM',
+									'MOMENTUM',
+									'MEAN_REVERSION',
+									'NOISE',
+								]),
+								z.object({
+									enabled: z.boolean().optional(),
+									weight: z.number().min(0).max(100).optional(),
+									minQty: z.number().int().min(1).optional(),
+									maxQty: z.number().int().min(1).optional(),
+									aggressionPct: z.number().min(0).max(100).optional(),
+									priceOffsetTicks: z.number().int().min(-20).max(20).optional(),
+									buyBiasPct: z.number().min(0).max(100).optional(),
+								}),
+							)
+							.optional(),
+					}),
+				)
+				.mutation(async ({ input }) => {
+					await verifyFirebaseToken(input.token);
+					const { token: _token, ...patch } = input;
+					marketMakerController.updateConfig(patch);
+					return marketMakerController.getState();
+				}),
+
+			applyRegime: t.procedure
+				.input(
+					z.object({
+						token: z.string(),
+						regime: z.enum([
+							'NORMAL',
+							'BULL_RALLY',
+							'BEAR_CRASH',
+							'HIGH_VOLATILITY',
+							'WHALE_ACCUMULATION',
+							'SIDEWAYS_CHOP',
+						]),
+					}),
+				)
+				.mutation(async ({ input }) => {
+					await verifyFirebaseToken(input.token);
+					marketMakerController.applyRegime(input.regime);
+					return marketMakerController.getState();
+				}),
+
+			pause: t.procedure
+				.input(z.object({ token: z.string() }))
+				.mutation(async ({ input }) => {
+					await verifyFirebaseToken(input.token);
+					marketMakerController.pause();
+					return marketMakerController.getState();
+				}),
+
+			resetInventory: t.procedure
+				.input(z.object({ token: z.string() }))
+				.mutation(async ({ input }) => {
+					await verifyFirebaseToken(input.token);
+					marketMakerController.resetInventory();
+					return marketMakerController.getState();
+				}),
+		}),
+
 		// ── Audit Ledger Integrity (NR-05) ───────────────────
 		verifyLedger: t.procedure.query(async () => {
 			return await ledgerService.verifyLedgerIntegrity();
@@ -217,7 +322,7 @@ export function createAppRouter(deps: {
 		}),
 
 		// ── Engine Modifiability & Microstructure Lab (NR-08 / S4-05) ──
-		engineLab: createEngineLabRouter({ matchingEngine, io }),
+		engineLab: createEngineLabRouter({ matchingEngine, io, onFeedConfigChanged }),
 	});
 }
 

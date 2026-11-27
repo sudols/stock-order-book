@@ -13,6 +13,7 @@ import { startMarketMaker } from './market-maker.js';
 import { ledgerService } from './services/ledger.js';
 import { initializeAITutorService } from './services/ai-tutor.js';
 import { walRecoveryService } from './services/wal-recovery.js';
+import { MarketFeedBroadcaster } from './services/market-feed-broadcaster.js';
 import rateLimit from 'express-rate-limit';
 
 const PORT = Number(process.env.PORT) || 3001;
@@ -36,22 +37,26 @@ app.use(express.json());
 // ── Rate Limiting ────────────────────────────────────────
 const generalLimiter = rateLimit({
   windowMs: 15 * 60 * 1000,
-  max: 100,
+  max: 300,
   standardHeaders: true,
   legacyHeaders: false,
+  message: { success: false, error: 'Too many requests, please try again later.' },
   skip: (req) => {
+    // /trpc has its own interactive trpcLimiter; internal bot traffic skips via secret header
+    if (req.path.startsWith('/trpc')) return true;
     return !!process.env.BOT_SECRET_KEY && req.headers['x-bot-secret'] === process.env.BOT_SECRET_KEY;
-  }
+  },
 });
 
 const trpcLimiter = rateLimit({
   windowMs: 60 * 1000,
-  max: 100,
+  max: 600,
   standardHeaders: true,
   legacyHeaders: false,
+  message: { error: { message: 'Too many tRPC requests, please slow down.' } },
   skip: (req) => {
     return !!process.env.BOT_SECRET_KEY && req.headers['x-bot-secret'] === process.env.BOT_SECRET_KEY;
-  }
+  },
 });
 
 app.use(generalLimiter);
@@ -79,12 +84,24 @@ function buildOrderBookSnapshot(symbol: string) {
   };
 }
 
-// Broadcast price history updates strictly to symbol-specific rooms (no cross-symbol leak)
+// Fixed-interval conflation broadcaster: prevents socket storms when thousands of orders execute
+const marketFeedBroadcaster = new MarketFeedBroadcaster({
+  matchingEngine,
+  io,
+  intervalMs: matchingEngine.getEngineLabConfig().feed.broadcastIntervalMs,
+});
+matchingEngine.setPriceHistoryCoalesceMs(0);
+marketFeedBroadcaster.start();
+
+// Route all matching engine streams through the fixed-interval broadcaster
 matchingEngine.onPriceHistoryPush = (item, symbol) => {
-  io.to(`priceHistory:${symbol}`).emit('priceHistoryDelta', { ...item, symbol });
+  marketFeedBroadcaster.enqueuePriceItems([item], symbol);
 };
 
-// Broadcast compressed array strictly to symbol-specific room when threshold is hit
+matchingEngine.onPriceHistoryBatch = (items, symbol) => {
+  marketFeedBroadcaster.enqueuePriceItems(items, symbol);
+};
+
 matchingEngine.onPriceHistorySnapshot = (compressedHistory, symbol) => {
   io.to(`priceHistory:${symbol}`).emit('priceHistorySnapshotSync', {
     symbol,
@@ -92,17 +109,17 @@ matchingEngine.onPriceHistorySnapshot = (compressedHistory, symbol) => {
   });
 };
 
-// Broadcast executed trades to symbol room and real-time ticker updates to tickers room
 matchingEngine.onTradeExecuted = (trade, symbol) => {
-  io.to(`trades:${symbol}`).emit('tradeExecuted', { ...trade, symbol });
-  io.to('tickers').emit('symbolTickerUpdate', matchingEngine.getSymbolTicker(symbol));
+  marketFeedBroadcaster.enqueueTrade(trade, symbol);
 };
 
-// Broadcast dual-engine execution latency telemetry on every trade (NR-04 / S4-03)
 matchingEngine.onExecutionTelemetry = (telemetry, symbol) => {
-  const payload = { ...telemetry, symbol, serverBroadcastTimestamp: Date.now() };
-  io.to(`trades:${symbol}`).emit('executionTelemetry', payload);
-  io.to(`orderbook:${symbol}`).emit('executionTelemetry', payload);
+  marketFeedBroadcaster.enqueueTelemetry(telemetry, symbol);
+};
+
+matchingEngine.onMarketParamsChanged = (allParams, symbol) => {
+  io.emit('marketParamsUpdate', allParams);
+  io.to('tickers').emit('symbolTickerUpdate', matchingEngine.getSymbolTicker(symbol));
 };
 
 io.on('connection', (socket) => {
@@ -130,9 +147,11 @@ io.on('connection', (socket) => {
     socket.leave(`trades:${symbol}`);
   });
 
-  // Send default symbol snapshot and all symbol tickers on initial connection
+  // Send default symbol snapshot, all symbol tickers, and current feed/lab/market params on initial connection
   socket.emit('orderbookSnapshot', buildOrderBookSnapshot(DEFAULT_SYMBOL));
   socket.emit('symbolTickers', matchingEngine.getAllSymbolTickers());
+  socket.emit('engineLabConfigUpdate', matchingEngine.getEngineLabConfig());
+  socket.emit('marketParamsUpdate', matchingEngine.getAllMarketParams());
 
   // Lightweight WebSocket RTT probe for accurate Network Transport Latency telemetry (NR-04)
   socket.on('telemetry:ping', (clientTs: number, ack?: (serverTs: number) => void) => {
@@ -195,6 +214,8 @@ const appRouter = createAppRouter({
   orderBook: matchingEngine.getOrderBook('TCS'),
   io,
   aiTutorService,
+  markOrderbookDirty: (symbol) => marketFeedBroadcaster.markBookDirty(symbol),
+  onFeedConfigChanged: (feed) => marketFeedBroadcaster.setIntervalMs(feed.broadcastIntervalMs),
 });
 
 app.use(
@@ -347,7 +368,12 @@ async function bootstrap() {
     console.log(`   WS    → ws://localhost:${PORT}`);
 
     setTimeout(() => {
-      startMarketMaker(`http://localhost:${PORT}/trpc`).catch((err) => {
+      startMarketMaker(`http://localhost:${PORT}/trpc`, {
+        matchingEngine,
+        portfolioManager,
+        io,
+        onBookUpdated: (symbol) => marketFeedBroadcaster.markBookDirty(symbol),
+      }).catch((err) => {
         console.error('Failed to start inline market maker:', err);
       });
     }, 1000);

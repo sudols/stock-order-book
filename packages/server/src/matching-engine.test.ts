@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { MatchingEngine } from './matching-engine';
 import { OrderBook } from './orderbook';
 import { OrderBook as NaiveOrderBook } from './orderbook-naive';
@@ -935,6 +935,232 @@ describe('Dual-Engine Latency Telemetry (S4-03 / NR-04)', () => {
         expect(telemetryEvents[0].matchingLatencyUs).toBeGreaterThanOrEqual(0);
         expect(telemetryEvents[0].dbSettlementLatencyMs).toBe(0);
         expect(engine.getRecentTelemetry('TCS')).toHaveLength(1);
+    });
+});
+
+describe('Live Price History Pipeline', () => {
+    it('records every fill price in a same-millisecond multi-tier sweep without lagging behind LTP', () => {
+        const engine = new MatchingEngine();
+
+        // Seed 4 resting ask tiers at 3500, 3505, 3510, 3515
+        for (const price of [3500, 3505, 3510, 3515]) {
+            engine.placeOrder({
+                id: uuidv4(),
+                userId: 'maker-ask',
+                symbol: 'TCS',
+                side: 'sell',
+                price,
+                quantity: 5,
+                timestamp: 1000,
+            });
+        }
+
+        // Single aggressive buy sweeps all 4 tiers in <1ms
+        const res = engine.placeOrder({
+            id: uuidv4(),
+            userId: 'taker-buy',
+            symbol: 'TCS',
+            side: 'buy',
+            price: 3520,
+            quantity: 20,
+            timestamp: 1001,
+        });
+
+        expect('success' in res && res.success?.trades).toHaveLength(4);
+        const history = engine.getPriceHistory('TCS');
+        expect(history.map((p) => p.price)).toEqual([3500, 3505, 3510, 3515]);
+        expect(history[history.length - 1].price).toBe(engine.getLastTradedPrice('TCS'));
+        expect(history.map((p) => p.seq)).toEqual([1, 2, 3, 4]);
+    });
+
+    it('emits leading trade immediately and flushes rapid burst trades via trailing batch', async () => {
+        const engine = new MatchingEngine();
+        const pushed: number[] = [];
+        const batched: number[][] = [];
+
+        engine.onPriceHistoryPush = (item) => {
+            pushed.push(item.price);
+        };
+        engine.onPriceHistoryBatch = (items) => {
+            batched.push(items.map((i) => i.price));
+        };
+
+        for (const price of [197.0, 197.1, 197.2, 197.3]) {
+            engine.placeOrder({
+                id: uuidv4(),
+                userId: 'maker-tsla',
+                symbol: 'TSLA',
+                side: 'sell',
+                price,
+                quantity: 1,
+                timestamp: 2000,
+            });
+        }
+
+        engine.placeOrder({
+            id: uuidv4(),
+            userId: 'taker-tsla',
+            symbol: 'TSLA',
+            side: 'buy',
+            price: 198.0,
+            quantity: 4,
+            timestamp: 2001,
+        });
+
+        // First fill emits immediately on leading edge
+        expect(pushed).toEqual([197.0]);
+
+        // Remaining fills flush via trailing coalesced batch within ~32ms
+        await new Promise((resolve) => setTimeout(resolve, 60));
+        expect(batched.flat()).toEqual([197.1, 197.2, 197.3]);
+        const history = engine.getPriceHistory('TSLA');
+        expect(history[history.length - 1].price).toBe(197.3);
+        expect(engine.getLastTradedPrice('TSLA')).toBe(197.3);
+
+        engine.clearAll();
+    });
+
+    it('retains the latest 400 trade prices at full fidelity without dropping the 400th point', () => {
+        const engine = new MatchingEngine();
+
+        for (let i = 1; i <= 405; i++) {
+            const price = Number((3500 + (i % 50) * 0.05).toFixed(2));
+            engine.placeOrder({
+                id: uuidv4(),
+                userId: 'seller',
+                symbol: 'TCS',
+                side: 'sell',
+                price,
+                quantity: 1,
+                timestamp: i,
+            });
+            engine.placeOrder({
+                id: uuidv4(),
+                userId: 'buyer',
+                symbol: 'TCS',
+                side: 'buy',
+                price,
+                quantity: 1,
+                timestamp: i,
+            });
+        }
+
+        const history = engine.getPriceHistory('TCS');
+        expect(history).toHaveLength(400);
+        expect(history[history.length - 1].price).toBe(engine.getLastTradedPrice('TCS'));
+        expect(history[history.length - 1].seq).toBe(405);
+    });
+});
+
+describe('Circuit Breaker Auto-Halt & Recovery Modes', () => {
+    it('auto-halts when a trade hits the upper circuit band in MANUAL_RESUME mode and stays halted until resumed', () => {
+        const engine = new MatchingEngine();
+        engine.microstructurePolicy.updateConfig({
+            autoHaltOnCircuitHit: true,
+            circuitHaltMode: 'MANUAL_RESUME',
+        });
+
+        // INFY basePrice = 1500, ±10% -> upperBand = 1650.00
+        engine.placeOrder({
+            id: uuidv4(),
+            userId: 'maker-infy',
+            symbol: 'INFY',
+            side: 'sell',
+            price: 1650,
+            quantity: 5,
+            timestamp: 1,
+        });
+
+        const fillRes = engine.placeOrder({
+            id: uuidv4(),
+            userId: 'taker-infy',
+            symbol: 'INFY',
+            side: 'buy',
+            price: 1650,
+            quantity: 5,
+            timestamp: 2,
+        });
+        expect('success' in fillRes && fillRes.success?.trades).toHaveLength(1);
+        expect(engine.getMarketParams('INFY')?.isHalted).toBe(true);
+        expect(engine.getMarketParams('INFY')?.haltReason).toContain('upper band');
+
+        // Subsequent order is immediately rejected while halted
+        const blocked = engine.placeOrder({
+            id: uuidv4(),
+            userId: 'next-trader',
+            symbol: 'INFY',
+            side: 'buy',
+            price: 1500,
+            quantity: 1,
+            timestamp: 3,
+        });
+        expect(blocked.error).toBe('Trading is halted for symbol INFY');
+
+        // Manual resume keeps existing basePrice (1500) and circuitLimitPct (10%)
+        engine.setSymbolHalted('INFY', false);
+        const resumedParams = engine.getMarketParams('INFY');
+        expect(resumedParams?.isHalted).toBe(false);
+        expect(resumedParams?.basePrice).toBe(1500);
+        expect(resumedParams?.circuitLimitPct).toBe(10);
+
+        const allowed = engine.placeOrder({
+            id: uuidv4(),
+            userId: 'next-trader',
+            symbol: 'INFY',
+            side: 'buy',
+            price: 1500,
+            quantity: 1,
+            timestamp: 4,
+        });
+        expect('success' in allowed).toBe(true);
+    });
+
+    it('auto-halts on lower circuit band hit and auto-resumes after TIMED_COOLDOWN keeping basePrice intact', () => {
+        vi.useFakeTimers();
+        const engine = new MatchingEngine();
+        try {
+            engine.microstructurePolicy.updateConfig({
+                autoHaltOnCircuitHit: true,
+                circuitHaltMode: 'TIMED_COOLDOWN',
+                circuitHaltCooldownSec: 5,
+            });
+
+            // Trigger at TCS lowerBand = 3150.00 (basePrice 3500, ±10%)
+            engine.placeOrder({
+                id: uuidv4(),
+                userId: 'maker-tcs',
+                symbol: 'TCS',
+                side: 'buy',
+                price: 3150,
+                quantity: 2,
+                timestamp: 1,
+            });
+            engine.placeOrder({
+                id: uuidv4(),
+                userId: 'taker-tcs',
+                symbol: 'TCS',
+                side: 'sell',
+                price: 3150,
+                quantity: 2,
+                timestamp: 2,
+            });
+
+            const haltedParams = engine.getMarketParams('TCS');
+            expect(haltedParams?.isHalted).toBe(true);
+            expect(haltedParams?.haltReason).toContain('lower band');
+            expect(haltedParams?.haltResumeAt).toBeGreaterThan(Date.now());
+            expect(haltedParams?.basePrice).toBe(3500);
+
+            vi.advanceTimersByTime(5000);
+            const resumed = engine.getMarketParams('TCS');
+            expect(resumed?.isHalted).toBe(false);
+            expect(resumed?.haltResumeAt).toBeNull();
+            expect(resumed?.basePrice).toBe(3500);
+            expect(resumed?.circuitLimitPct).toBe(10);
+        } finally {
+            engine.clearAll();
+            vi.useRealTimers();
+        }
     });
 });
 

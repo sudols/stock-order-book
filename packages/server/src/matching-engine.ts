@@ -13,6 +13,7 @@ import {
 	type DataStructureConfig,
 	type EngineLabConfig,
 	type HotSwapReport,
+	type MarketFeedConfig,
 	type SupportedSymbol,
 	type WalMatchPayload,
 	DEFAULT_ENGINE_LAB_CONFIG,
@@ -27,6 +28,13 @@ import { MicrostructurePolicyEngine } from './services/microstructure-policy.js'
 import { ModularOrderBook } from './services/modular-orderbook.js';
 
 function formatMakerAlias(userId: string): string {
+	if (userId === 'sim-bot-mm') return 'MM Bot';
+	if (userId === 'sim-bot-whale') return 'Whale Bot';
+	if (userId === 'sim-bot-retail') return 'Retail Bot';
+	if (userId === 'sim-bot-medium') return 'Medium Bot';
+	if (userId === 'sim-bot-momentum') return 'Momentum Bot';
+	if (userId === 'sim-bot-mean-rev') return 'Mean-Rev Bot';
+	if (userId === 'sim-bot-noise') return 'Noise Bot';
 	if (userId === 'mock-market-maker-bot' || userId.startsWith('sim-')) {
 		return 'Market Maker';
 	}
@@ -134,26 +142,38 @@ class ExecutionTraceRecorder {
  * Runs price-time priority matching per symbol and delegates balance updates to PortfolioManager.
  */
 const MAX_RECENT_TRADES_PER_SYMBOL = 50;
+const MAX_PRICE_HISTORY_POINTS = 400;
+const DEFAULT_PRICE_HISTORY_COALESCE_MS = 32;
 
 export class MatchingEngine {
 	private orderBooks: Map<string, OrderBook> = new Map();
 	private marketParams: Map<string, MarketParams> = new Map();
 	private priceHistories: Map<string, PriceHistoryItem[]> = new Map();
+	private priceHistorySeqs: Map<string, number> = new Map();
 	private recentTrades: Map<string, Trade[]> = new Map();
 	private lastTradedPrices: Map<string, number> = new Map();
 	private lastPushTimestamps: Map<string, number> = new Map();
+	private pendingPriceHistoryBatches: Map<string, PriceHistoryItem[]> = new Map();
+	private priceHistoryFlushTimers: Map<string, ReturnType<typeof setTimeout>> = new Map();
+	private haltResumeTimers: Map<string, ReturnType<typeof setTimeout>> = new Map();
+	private priceHistoryCoalesceMs = DEFAULT_PRICE_HISTORY_COALESCE_MS;
 	private recentTelemetry: Map<string, ExecutionTelemetry[]> = new Map();
 	private dataStructureConfig: DataStructureConfig = {
 		...DEFAULT_ENGINE_LAB_CONFIG.dataStructures,
+	};
+	private feedConfig: MarketFeedConfig = {
+		...DEFAULT_ENGINE_LAB_CONFIG.feed,
 	};
 	public readonly latencyMiddleware = new LatencyMiddleware();
 	public readonly microstructurePolicy = new MicrostructurePolicyEngine();
 	public defaultSymbol: string = 'DEFAULT';
 
 	public onPriceHistoryPush?: (item: PriceHistoryItem, symbol: string) => void;
+	public onPriceHistoryBatch?: (items: PriceHistoryItem[], symbol: string) => void;
 	public onPriceHistorySnapshot?: (history: PriceHistoryItem[], symbol: string) => void;
 	public onTradeExecuted?: (trade: Trade, symbol: string) => void;
 	public onExecutionTelemetry?: (telemetry: ExecutionTelemetry, symbol: string) => void;
+	public onMarketParamsChanged?: (allParams: Record<string, MarketParams>, symbol: string) => void;
 
 	constructor(
 		booksOrBook?: OrderBook | Map<string, OrderBook> | Record<string, OrderBook>,
@@ -208,14 +228,42 @@ export class MatchingEngine {
 	}
 
 	/**
-	 * Returns the current Engine Lab configuration across data structures, latency, and policies (NR-08 / S4-05).
+	 * Returns the current Engine Lab configuration across data structures, latency, policies, and feed (NR-08 / S4-05).
 	 */
 	public getEngineLabConfig(): EngineLabConfig {
 		return {
 			dataStructures: { ...this.dataStructureConfig },
 			latency: this.latencyMiddleware.getConfig(),
 			microstructure: this.microstructurePolicy.getConfig(),
+			feed: { ...this.feedConfig },
 		};
+	}
+
+	/**
+	 * Updates market-feed conflation & frontend chart window settings.
+	 */
+	public updateMarketFeedConfig(patch: Partial<MarketFeedConfig>): MarketFeedConfig {
+		if (patch.broadcastIntervalMs !== undefined && Number.isFinite(patch.broadcastIntervalMs)) {
+			this.feedConfig.broadcastIntervalMs = Math.min(
+				5000,
+				Math.max(50, Math.round(patch.broadcastIntervalMs)),
+			);
+		}
+		if (patch.chartWindowSize !== undefined && Number.isFinite(patch.chartWindowSize)) {
+			this.feedConfig.chartWindowSize = Math.min(
+				400,
+				Math.max(20, Math.round(patch.chartWindowSize)),
+			);
+		}
+		return { ...this.feedConfig };
+	}
+
+	/**
+	 * Sets the internal price-history coalescing delay (set to 0 when an external
+	 * fixed-interval MarketFeedBroadcaster manages the broadcast window).
+	 */
+	public setPriceHistoryCoalesceMs(ms: number): void {
+		this.priceHistoryCoalesceMs = Math.max(0, Math.round(ms));
 	}
 
 	/**
@@ -328,7 +376,7 @@ export class MatchingEngine {
 		const updated = [trade, ...existing].slice(0, MAX_RECENT_TRADES_PER_SYMBOL);
 		this.recentTrades.set(symbol, updated);
 		this.lastTradedPrices.set(symbol, trade.price);
-		this.recordTradePrice(symbol, trade.price);
+		this.recordTradePrice(symbol, trade.price, trade.timestamp, emit);
 		if (emit) {
 			this.onTradeExecuted?.(trade, symbol);
 		}
@@ -372,6 +420,50 @@ export class MatchingEngine {
 	 */
 	public setMarketParams(symbol: string, params: MarketParams): void {
 		this.marketParams.set(symbol, { ...params });
+	}
+
+	/**
+	 * Halts or resumes trading for a symbol (with optional auto-resume cooldown),
+	 * preserving the symbol's existing basePrice and circuit band.
+	 */
+	public setSymbolHalted(
+		symbol: string,
+		isHalted: boolean,
+		options?: { reason?: string; resumeAfterMs?: number },
+	): MarketParams | undefined {
+		const existing = this.marketParams.get(symbol);
+		if (!existing) return undefined;
+
+		const existingTimer = this.haltResumeTimers.get(symbol);
+		if (existingTimer) {
+			clearTimeout(existingTimer);
+			this.haltResumeTimers.delete(symbol);
+		}
+
+		const resumeAfterMs =
+			isHalted && options?.resumeAfterMs && options.resumeAfterMs > 0
+				? Math.round(options.resumeAfterMs)
+				: undefined;
+
+		const updated: MarketParams = {
+			...existing,
+			isHalted,
+			haltReason: isHalted ? options?.reason : undefined,
+			haltResumeAt: isHalted && resumeAfterMs ? Date.now() + resumeAfterMs : null,
+		};
+		this.marketParams.set(symbol, updated);
+
+		if (isHalted && resumeAfterMs) {
+			const timer = setTimeout(() => {
+				this.haltResumeTimers.delete(symbol);
+				this.setSymbolHalted(symbol, false);
+			}, resumeAfterMs);
+			timer.unref?.();
+			this.haltResumeTimers.set(symbol, timer);
+		}
+
+		this.onMarketParamsChanged?.(this.getAllMarketParams(), symbol);
+		return { ...updated };
 	}
 
 	/**
@@ -480,13 +572,73 @@ export class MatchingEngine {
 		const updated = [trade, ...existing].slice(0, MAX_RECENT_TRADES_PER_SYMBOL);
 		this.recentTrades.set(symbol, updated);
 		this.lastTradedPrices.set(symbol, trade.price);
-		this.recordTradePrice(symbol, trade.price);
+		this.recordTradePrice(symbol, trade.price, trade.timestamp, true);
 		this.onTradeExecuted?.(trade, symbol);
+		this.checkCircuitBreakerHalt(symbol, trade.price);
 	}
 
-	private recordTradePrice(symbol: string, price: number) {
+	private checkCircuitBreakerHalt(symbol: string, tradePrice: number): void {
+		const policy = this.microstructurePolicy.getConfig();
+		if (!policy.autoHaltOnCircuitHit) return;
+
+		const params = this.marketParams.get(symbol);
+		if (!params || params.isHalted || params.basePrice <= 0) return;
+
+		const limitPct = params.circuitLimitPct ?? 10.0;
+		const lowerBand = Number((params.basePrice * (1 - limitPct / 100)).toFixed(2));
+		const upperBand = Number((params.basePrice * (1 + limitPct / 100)).toFixed(2));
+
+		const hitLower = tradePrice <= lowerBand + 1e-5;
+		const hitUpper = tradePrice >= upperBand - 1e-5;
+		if (!hitLower && !hitUpper) return;
+
+		const sideLabel = hitUpper ? 'upper' : 'lower';
+		const bandPrice = hitUpper ? upperBand : lowerBand;
+		const reason = `Circuit breaker triggered at ${sideLabel} band (₹${bandPrice.toFixed(2)})`;
+
+		if (policy.circuitHaltMode === 'TIMED_COOLDOWN') {
+			const cooldownSec = Math.min(120, Math.max(5, Math.round(policy.circuitHaltCooldownSec || 15)));
+			this.setSymbolHalted(symbol, true, {
+				reason,
+				resumeAfterMs: cooldownSec * 1000,
+			});
+		} else {
+			this.setSymbolHalted(symbol, true, { reason });
+		}
+	}
+
+	private flushPriceHistoryBatch(symbol: string): void {
+		const timer = this.priceHistoryFlushTimers.get(symbol);
+		if (timer) {
+			clearTimeout(timer);
+			this.priceHistoryFlushTimers.delete(symbol);
+		}
+
+		const pending = this.pendingPriceHistoryBatches.get(symbol);
+		if (!pending || pending.length === 0) return;
+		this.pendingPriceHistoryBatches.delete(symbol);
+		this.lastPushTimestamps.set(symbol, Date.now());
+
+		if (this.onPriceHistoryBatch) {
+			this.onPriceHistoryBatch(pending, symbol);
+			return;
+		}
+		if (this.onPriceHistoryPush) {
+			for (const item of pending) {
+				this.onPriceHistoryPush(item, symbol);
+			}
+		}
+	}
+
+	private recordTradePrice(
+		symbol: string,
+		price: number,
+		tradeTimestamp?: number,
+		emit: boolean = true,
+	) {
 		const now = Date.now();
-		const timeStr = new Date(now).toLocaleTimeString([], {
+		const ts = tradeTimestamp && tradeTimestamp > 0 ? tradeTimestamp : now;
+		const timeStr = new Date(ts).toLocaleTimeString([], {
 			hour: '2-digit',
 			minute: '2-digit',
 			second: '2-digit',
@@ -498,20 +650,64 @@ export class MatchingEngine {
 			this.priceHistories.set(symbol, history);
 		}
 
-		const lastPush = this.lastPushTimestamps.get(symbol) ?? 0;
-		if (history.length === 0 || now - lastPush >= 500) {
-			const newItem: PriceHistoryItem = { time: timeStr, price, symbol };
-			history.push(newItem);
-			this.lastPushTimestamps.set(symbol, now);
+		const seq = (this.priceHistorySeqs.get(symbol) ?? 0) + 1;
+		this.priceHistorySeqs.set(symbol, seq);
 
-			if (history.length >= 400) {
-				const compressed = history.filter((_, idx) => idx % 2 === 0);
-				this.priceHistories.set(symbol, compressed);
-				this.onPriceHistorySnapshot?.(compressed, symbol);
-				console.log(`[${symbol}] Compression snapshot pushed`);
-			} else {
-				this.onPriceHistoryPush?.(newItem, symbol);
+		const newItem: PriceHistoryItem = {
+			time: timeStr,
+			price,
+			symbol,
+			timestamp: ts,
+			seq,
+		};
+		history.push(newItem);
+
+		// Keep a consistent sliding window matching client store and WAL replay (never dropping the latest point)
+		if (history.length > MAX_PRICE_HISTORY_POINTS) {
+			history.splice(0, history.length - MAX_PRICE_HISTORY_POINTS);
+		}
+
+		if (!emit || (!this.onPriceHistoryPush && !this.onPriceHistoryBatch)) {
+			return;
+		}
+
+		if (this.priceHistoryCoalesceMs <= 0) {
+			this.lastPushTimestamps.set(symbol, now);
+			if (this.onPriceHistoryPush) {
+				this.onPriceHistoryPush(newItem, symbol);
+			} else if (this.onPriceHistoryBatch) {
+				this.onPriceHistoryBatch([newItem], symbol);
 			}
+			return;
+		}
+
+		const pending = this.pendingPriceHistoryBatches.get(symbol);
+		const lastPush = this.lastPushTimestamps.get(symbol) ?? 0;
+
+		if ((!pending || pending.length === 0) && now - lastPush >= this.priceHistoryCoalesceMs) {
+			this.lastPushTimestamps.set(symbol, now);
+			if (this.onPriceHistoryPush) {
+				this.onPriceHistoryPush(newItem, symbol);
+			} else if (this.onPriceHistoryBatch) {
+				this.onPriceHistoryBatch([newItem], symbol);
+			}
+			return;
+		}
+
+		const queue = pending ?? [];
+		queue.push(newItem);
+		if (queue.length > MAX_PRICE_HISTORY_POINTS) {
+			queue.splice(0, queue.length - MAX_PRICE_HISTORY_POINTS);
+		}
+		this.pendingPriceHistoryBatches.set(symbol, queue);
+
+		if (!this.priceHistoryFlushTimers.has(symbol)) {
+			const delay = Math.max(1, this.priceHistoryCoalesceMs - (now - lastPush));
+			const timer = setTimeout(() => {
+				this.flushPriceHistoryBatch(symbol);
+			}, delay);
+			timer.unref?.();
+			this.priceHistoryFlushTimers.set(symbol, timer);
 		}
 	}
 
@@ -701,6 +897,9 @@ export class MatchingEngine {
 				this.portfolioManager.executeTrade(trade);
 			}
 			this.recordTradeExecution(symbol, trade);
+			if (this.marketParams.get(symbol)?.isHalted) {
+				break;
+			}
 		}
 		const matchEndNs = process.hrtime.bigint();
 		const matchingLatencyNs = Number(matchEndNs - matchStartNs);
@@ -725,10 +924,11 @@ export class MatchingEngine {
 
 		const executionTrace = traceRecorder.build(order, symbol, remainingQty);
 
-		// Remaining quantity rests on the book (only for limit orders, unless IOC / FOK / STP-cancelled)
+		// Remaining quantity rests on the book (only for limit orders, unless IOC / FOK / STP-cancelled / halted)
 		const canRest =
 			!isMarket &&
 			!stpCancelledNewest &&
+			!this.marketParams.get(symbol)?.isHalted &&
 			order.execFlag !== 'IOC' &&
 			order.execFlag !== 'FOK';
 		if (remainingQty > 0 && canRest) {
@@ -1032,11 +1232,12 @@ export class MatchingEngine {
 			settlement?.transactionId,
 		);
 
-		// Remaining quantity rests on the book (limit orders only, unless IOC/FOK/STP)
+		// Remaining quantity rests on the book (limit orders only, unless IOC/FOK/STP/halted)
 		let restingOrder: Order | null = null;
 		const canRest =
 			!isMarket &&
 			!stpCancelledNewest &&
+			!this.marketParams.get(symbol)?.isHalted &&
 			order.execFlag !== 'IOC' &&
 			order.execFlag !== 'FOK';
 		if (remainingQty > 0 && canRest) {
@@ -1201,6 +1402,16 @@ export class MatchingEngine {
 		for (const book of this.orderBooks.values()) {
 			book.clear();
 		}
+		for (const timer of this.priceHistoryFlushTimers.values()) {
+			clearTimeout(timer);
+		}
+		for (const timer of this.haltResumeTimers.values()) {
+			clearTimeout(timer);
+		}
+		this.haltResumeTimers.clear();
+		this.priceHistoryFlushTimers.clear();
+		this.pendingPriceHistoryBatches.clear();
+		this.priceHistorySeqs.clear();
 		this.priceHistories.clear();
 		this.recentTrades.clear();
 		this.lastTradedPrices.clear();

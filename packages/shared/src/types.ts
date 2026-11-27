@@ -40,6 +40,8 @@ export interface PriceHistoryItem {
   time: string;
   price: number;
   symbol?: string;
+  timestamp?: number;
+  seq?: number;
 }
 
 // ─── OrderBook Imbalance (NR-07 / S3-03) ────────────────
@@ -94,6 +96,8 @@ export interface MarketParams {
   basePrice: number;      // e.g. 3500.00
   circuitLimitPct: number; // e.g. 10.00 representing ±10%
   isHalted?: boolean;
+  haltReason?: string;
+  haltResumeAt?: number | null;
 }
 
 export const SUPPORTED_SYMBOLS = ['TSLA', 'TCS', 'INFY', 'RELIANCE', 'HDFCBANK'] as const;
@@ -198,4 +202,5 @@ export interface AITutorResponse {
 export * from './types/trace.js';
 export * from './types/wal.js';
 export * from './types/engine-lab.js';
+export * from './types/bots.js';
 

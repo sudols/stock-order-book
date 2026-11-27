@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import {
+	Activity,
 	Cpu,
 	FlaskConical,
 	Gauge,
@@ -11,8 +12,10 @@ import {
 	Zap,
 } from 'lucide-react';
 import {
+	DEFAULT_ENGINE_LAB_CONFIG,
 	DEFAULT_MARKET_PARAMS,
 	type AuctionMode,
+	type CircuitHaltMode,
 	type EngineBenchmarkResult,
 	type HotSwapReport,
 	type IntraPriceQueueType,
@@ -26,6 +29,7 @@ import { useStore } from '../../store';
 import { trpc } from '../../trpc';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import { Separator } from '@/components/ui/separator';
 import { DataStructureVisualizer } from './DataStructureVisualizer';
 
@@ -49,7 +53,7 @@ const STP_POLICIES: Array<{ value: SelfTradePreventionPolicy; label: string }> =
 	{ value: 'DECREMENT_AND_CANCEL', label: 'Decrement & Cancel' },
 ];
 
-type LabTab = 'structures' | 'latency' | 'microstructure' | 'scenarios';
+type LabTab = 'structures' | 'latency' | 'microstructure' | 'feed' | 'scenarios';
 
 /**
  * Engine Modifiability, Latency Injection & Microstructure Sandbox UI (NR-08 / S4-05)
@@ -60,6 +64,8 @@ type LabTab = 'structures' | 'latency' | 'microstructure' | 'scenarios';
 export function EngineLabModal() {
 	const open = useStore((s) => s.engineLabOpen);
 	const setOpen = useStore((s) => s.setEngineLabOpen);
+	const activeTab = useStore((s) => s.engineLabTab);
+	const setActiveTab = useStore((s) => s.setEngineLabTab);
 	const activeSymbol = useStore((s) => s.activeSymbol);
 	const marketParams = useStore((s) => s.marketParams);
 	const setMarketParams = useStore((s) => s.setMarketParams);
@@ -69,7 +75,6 @@ export function EngineLabModal() {
 	const dialogRef = useRef<HTMLDialogElement>(null);
 	const titleId = useId();
 
-	const [activeTab, setActiveTab] = useState<LabTab>('structures');
 	const [busy, setBusy] = useState(false);
 	const [statusMsg, setStatusMsg] = useState<string | null>(null);
 	const [hotSwapReports, setHotSwapReports] = useState<HotSwapReport[]>([]);
@@ -106,9 +111,26 @@ export function EngineLabModal() {
 	const [spoofThrottle, setSpoofThrottle] = useState(
 		labConfig.microstructure.spoofingThrottleEnabled,
 	);
+	const [autoHaltOnCircuitHit, setAutoHaltOnCircuitHit] = useState(
+		labConfig.microstructure.autoHaltOnCircuitHit ?? false,
+	);
+	const [circuitHaltMode, setCircuitHaltMode] = useState<CircuitHaltMode>(
+		labConfig.microstructure.circuitHaltMode ?? 'TIMED_COOLDOWN',
+	);
+	const [circuitHaltCooldownSec, setCircuitHaltCooldownSec] = useState(
+		labConfig.microstructure.circuitHaltCooldownSec ?? 15,
+	);
 	const [tickSize, setTickSize] = useState(activeMarket.tickSize);
 	const [lotSize, setLotSize] = useState(activeMarket.lotSize);
 	const [circuitPct, setCircuitPct] = useState(activeMarket.circuitLimitPct);
+
+	const feedDefaults = labConfig.feed ?? DEFAULT_ENGINE_LAB_CONFIG.feed;
+	const [broadcastIntervalMs, setBroadcastIntervalMs] = useState(
+		feedDefaults.broadcastIntervalMs,
+	);
+	const [chartWindowSize, setChartWindowSize] = useState(
+		feedDefaults.chartWindowSize,
+	);
 
 	useEffect(() => {
 		setPriceIndex(labConfig.dataStructures.priceIndex);
@@ -122,6 +144,12 @@ export function EngineLabModal() {
 		setStpPolicy(labConfig.microstructure.stpPolicy);
 		setAuctionMode(labConfig.microstructure.auctionMode);
 		setSpoofThrottle(labConfig.microstructure.spoofingThrottleEnabled);
+		setAutoHaltOnCircuitHit(labConfig.microstructure.autoHaltOnCircuitHit ?? false);
+		setCircuitHaltMode(labConfig.microstructure.circuitHaltMode ?? 'TIMED_COOLDOWN');
+		setCircuitHaltCooldownSec(labConfig.microstructure.circuitHaltCooldownSec ?? 15);
+		const nextFeed = labConfig.feed ?? DEFAULT_ENGINE_LAB_CONFIG.feed;
+		setBroadcastIntervalMs(nextFeed.broadcastIntervalMs);
+		setChartWindowSize(nextFeed.chartWindowSize);
 	}, [labConfig]);
 
 	useEffect(() => {
@@ -239,12 +267,20 @@ export function EngineLabModal() {
 	};
 
 	const handleSaveMicrostructure = async () => {
+		const clampedCooldown = Math.min(
+			120,
+			Math.max(5, Math.round(circuitHaltCooldownSec || 15)),
+		);
+		setCircuitHaltCooldownSec(clampedCooldown);
 		setBusy(true);
 		try {
 			const updated = await trpc.engineLab.updateMicrostructure.mutate({
 				stpPolicy,
 				auctionMode,
 				spoofingThrottleEnabled: spoofThrottle,
+				autoHaltOnCircuitHit,
+				circuitHaltMode,
+				circuitHaltCooldownSec: clampedCooldown,
 			});
 			await trpc.engineLab.updateMarketParams.mutate({
 				symbol: activeSymbol,
@@ -254,10 +290,51 @@ export function EngineLabModal() {
 			});
 			setLabConfig(updated);
 			setStatusMsg(
-				`Microstructure & ${activeSymbol} parameters updated (Tick ₹${tickSize.toFixed(2)}, STP: ${stpPolicy}, Mode: ${auctionMode}).`,
+				`Microstructure & ${activeSymbol} rules updated (Auto-Halt: ${autoHaltOnCircuitHit ? (circuitHaltMode === 'TIMED_COOLDOWN' ? `${clampedCooldown}s cooldown` : 'Manual Resume') : 'OFF'}, Circuit: ±${circuitPct}%).`,
 			);
 		} catch (e: any) {
 			setStatusMsg(e?.message || 'Failed to update microstructure rules');
+		} finally {
+			setBusy(false);
+		}
+	};
+
+	const handleToggleSymbolHalt = async (nextHalted: boolean) => {
+		setBusy(true);
+		try {
+			await trpc.engineLab.updateMarketParams.mutate({
+				symbol: activeSymbol,
+				isHalted: nextHalted,
+			});
+			setStatusMsg(
+				nextHalted
+					? `${activeSymbol} trading halted manually.`
+					: `${activeSymbol} trading resumed within existing circuit band.`,
+			);
+		} catch (e: any) {
+			setStatusMsg(e?.message || 'Failed to toggle trading halt');
+		} finally {
+			setBusy(false);
+		}
+	};
+
+	const handleSaveMarketFeed = async () => {
+		const clampedInterval = Math.min(5000, Math.max(50, Math.round(broadcastIntervalMs || 250)));
+		const clampedWindow = Math.min(400, Math.max(20, Math.round(chartWindowSize || 100)));
+		setBroadcastIntervalMs(clampedInterval);
+		setChartWindowSize(clampedWindow);
+		setBusy(true);
+		try {
+			const updated = await trpc.engineLab.updateMarketFeed.mutate({
+				broadcastIntervalMs: clampedInterval,
+				chartWindowSize: clampedWindow,
+			});
+			setLabConfig(updated);
+			setStatusMsg(
+				`Market feed & chart window updated: ${clampedInterval}ms WebSocket conflation, ${clampedWindow}-point fixed chart window.`,
+			);
+		} catch (e: any) {
+			setStatusMsg(e?.message || 'Failed to update market feed settings');
 		} finally {
 			setBusy(false);
 		}
@@ -336,6 +413,7 @@ export function EngineLabModal() {
 						{ id: 'structures', label: 'Data Structures', icon: Cpu },
 						{ id: 'latency', label: 'Latency & Speed Bump', icon: Gauge },
 						{ id: 'microstructure', label: 'Microstructure & Tick', icon: Sliders },
+						{ id: 'feed', label: 'Feed & Window', icon: Activity },
 						{ id: 'scenarios', label: 'Lab Scenarios', icon: Zap },
 					] as const
 				).map(({ id, label, icon: Icon }) => (
@@ -645,6 +723,109 @@ export function EngineLabModal() {
 							Enable Cancellation Throttling & Anti-Spoofing Penalty (max {labConfig.microstructure.maxCancelsPerWindow} cancels / {labConfig.microstructure.cancelWindowMs}ms)
 						</label>
 
+						<div className="space-y-3 rounded-md border bg-muted/15 p-3">
+							<div className="flex flex-wrap items-center justify-between gap-2">
+								<label className="flex items-center gap-2 text-xs font-semibold">
+									<input
+										type="checkbox"
+										checked={autoHaltOnCircuitHit}
+										onChange={(e) => setAutoHaltOnCircuitHit(e.target.checked)}
+									/>
+									Auto-Halt Trading When Circuit Band Is Hit
+								</label>
+								<div className="flex items-center gap-2">
+									<Badge
+										variant={activeMarket.isHalted ? 'destructive' : 'outline'}
+										className="font-mono text-[10px]"
+									>
+										{activeSymbol}: {activeMarket.isHalted ? 'HALTED' : 'TRADING'}
+									</Badge>
+									<Button
+										type="button"
+										size="sm"
+										variant={activeMarket.isHalted ? 'default' : 'destructive'}
+										onClick={() => handleToggleSymbolHalt(!activeMarket.isHalted)}
+										disabled={busy}
+										className="h-7 px-2.5 text-xs"
+									>
+										{activeMarket.isHalted ? `Resume ${activeSymbol}` : `Halt ${activeSymbol}`}
+									</Button>
+								</div>
+							</div>
+
+							{activeMarket.isHalted && activeMarket.haltReason && (
+								<div className="rounded border border-destructive/30 bg-destructive/10 px-2.5 py-1.5 text-[11px] text-destructive">
+									{activeMarket.haltReason}
+									{activeMarket.haltResumeAt
+										? ` · Auto-resumes at ${new Date(activeMarket.haltResumeAt).toLocaleTimeString()}`
+										: ' · Manual resume required'}
+								</div>
+							)}
+
+							<div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+								<div className="space-y-1">
+									<label className="text-xs font-medium" htmlFor="lab-circuit-halt-mode">
+										Circuit Halt Recovery Mode
+									</label>
+									<select
+										id="lab-circuit-halt-mode"
+										value={circuitHaltMode}
+										onChange={(e) =>
+											setCircuitHaltMode(e.target.value as CircuitHaltMode)
+										}
+										disabled={!autoHaltOnCircuitHit}
+										className="w-full rounded-md border bg-background px-2.5 py-1.5 text-xs disabled:opacity-50"
+									>
+										<option value="TIMED_COOLDOWN">Timed Cooldown (Auto-Resume)</option>
+										<option value="MANUAL_RESUME">Manual Resume Only</option>
+									</select>
+								</div>
+
+								<div className="space-y-1">
+									<div className="flex items-center justify-between text-xs font-medium">
+										<label htmlFor="lab-circuit-cooldown-input">
+											Halt Cooldown (seconds)
+										</label>
+										<span className="font-mono text-muted-foreground">
+											{circuitHaltCooldownSec}s
+										</span>
+									</div>
+									<div className="flex items-center gap-2">
+										<input
+											aria-label="Circuit halt cooldown slider"
+											type="range"
+											min={5}
+											max={120}
+											step={5}
+											value={Math.min(120, Math.max(5, circuitHaltCooldownSec))}
+											onChange={(e) =>
+												setCircuitHaltCooldownSec(Number(e.target.value))
+											}
+											disabled={!autoHaltOnCircuitHit || circuitHaltMode !== 'TIMED_COOLDOWN'}
+											className="w-full accent-primary disabled:opacity-50"
+										/>
+										<Input
+											id="lab-circuit-cooldown-input"
+											type="number"
+											min={5}
+											max={120}
+											step={5}
+											value={circuitHaltCooldownSec}
+											onChange={(e) => {
+												const v = parseInt(e.target.value, 10);
+												setCircuitHaltCooldownSec(Number.isNaN(v) ? 5 : v);
+											}}
+											disabled={!autoHaltOnCircuitHit || circuitHaltMode !== 'TIMED_COOLDOWN'}
+											className="h-7 w-20 shrink-0 font-mono text-xs tabular-nums"
+										/>
+									</div>
+								</div>
+							</div>
+							<p className="text-[11px] text-muted-foreground">
+								When enabled, hitting the upper or lower circuit band immediately halts {activeSymbol} and resumes inside the same basePrice band.
+							</p>
+						</div>
+
 						<Separator />
 
 						<div className="space-y-3">
@@ -711,6 +892,136 @@ export function EngineLabModal() {
 						>
 							<ShieldCheck className="mr-1.5 h-3.5 w-3.5" />
 							Apply Microstructure & Market Rules
+						</Button>
+					</div>
+				)}
+
+				{activeTab === 'feed' && (
+					<div className="space-y-4">
+						<p className="text-xs text-muted-foreground">
+							Control the server WebSocket conflation window and the fixed trading chart window. During high-speed bursts (thousands of orders/sec), the server merges updates into one bounded frame per interval instead of flooding the socket.
+						</p>
+
+						<div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+							<div className="space-y-2.5 rounded-md border p-3.5">
+								<div className="flex items-center justify-between gap-2 text-xs font-medium">
+									<label htmlFor="lab-feed-interval-input">
+										Socket Broadcast Window (ms)
+									</label>
+									<Badge variant="outline" className="font-mono text-[11px] tabular-nums">
+										{(1000 / Math.max(50, broadcastIntervalMs)).toFixed(1)} updates/sec max
+									</Badge>
+								</div>
+
+								<div className="flex items-center gap-3">
+									<input
+										aria-label="Socket broadcast window slider"
+										type="range"
+										min={50}
+										max={5000}
+										step={50}
+										value={Math.min(5000, Math.max(50, broadcastIntervalMs))}
+										onChange={(e) => setBroadcastIntervalMs(Number(e.target.value))}
+										className="w-full accent-primary"
+									/>
+									<Input
+										id="lab-feed-interval-input"
+										type="number"
+										min={50}
+										max={5000}
+										step={50}
+										value={broadcastIntervalMs}
+										onChange={(e) => {
+											const v = parseInt(e.target.value, 10);
+											setBroadcastIntervalMs(Number.isNaN(v) ? 50 : v);
+										}}
+										className="h-8 w-24 shrink-0 font-mono text-xs tabular-nums"
+									/>
+								</div>
+
+								<div className="flex flex-wrap gap-1.5">
+									{[100, 250, 500, 1000, 2000].map((preset) => (
+										<Button
+											key={preset}
+											type="button"
+											size="sm"
+											variant={broadcastIntervalMs === preset ? 'default' : 'outline'}
+											onClick={() => setBroadcastIntervalMs(preset)}
+											className="h-6 px-2 font-mono text-[11px]"
+										>
+											{preset}ms
+										</Button>
+									))}
+								</div>
+								<p className="text-[11px] text-muted-foreground">
+									Range: 50–5000ms. Higher values reduce socket &amp; React CPU load under heavy bot/L3 bursts.
+								</p>
+							</div>
+
+							<div className="space-y-2.5 rounded-md border p-3.5">
+								<div className="flex items-center justify-between gap-2 text-xs font-medium">
+									<label htmlFor="lab-chart-window-input">
+										Fixed Chart Window (points)
+									</label>
+									<Badge variant="outline" className="font-mono text-[11px] tabular-nums">
+										{chartWindowSize} pts
+									</Badge>
+								</div>
+
+								<div className="flex items-center gap-3">
+									<input
+										aria-label="Fixed chart window slider"
+										type="range"
+										min={20}
+										max={400}
+										step={5}
+										value={Math.min(400, Math.max(20, chartWindowSize))}
+										onChange={(e) => setChartWindowSize(Number(e.target.value))}
+										className="w-full accent-primary"
+									/>
+									<Input
+										id="lab-chart-window-input"
+										type="number"
+										min={20}
+										max={400}
+										step={5}
+										value={chartWindowSize}
+										onChange={(e) => {
+											const v = parseInt(e.target.value, 10);
+											setChartWindowSize(Number.isNaN(v) ? 20 : v);
+										}}
+										className="h-8 w-24 shrink-0 font-mono text-xs tabular-nums"
+									/>
+								</div>
+
+								<div className="flex flex-wrap gap-1.5">
+									{[50, 100, 200, 400].map((preset) => (
+										<Button
+											key={preset}
+											type="button"
+											size="sm"
+											variant={chartWindowSize === preset ? 'default' : 'outline'}
+											onClick={() => setChartWindowSize(preset)}
+											className="h-6 px-2 font-mono text-[11px]"
+										>
+											{preset} pts
+										</Button>
+									))}
+								</div>
+								<p className="text-[11px] text-muted-foreground">
+									Fixed sliding viewport (20–400 points) on the live price graph.
+								</p>
+							</div>
+						</div>
+
+						<Button
+							type="button"
+							onClick={handleSaveMarketFeed}
+							disabled={busy}
+							size="sm"
+						>
+							<Activity className="mr-1.5 h-3.5 w-3.5" />
+							Apply Feed &amp; Chart Window Settings
 						</Button>
 					</div>
 				)}

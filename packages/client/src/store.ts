@@ -56,6 +56,31 @@ function buildInitialTickers(
 	return tickers;
 }
 
+function appendPriceHistoryItems(
+	existing: PriceHistoryItem[],
+	incoming: PriceHistoryItem[],
+): PriceHistoryItem[] {
+	if (incoming.length === 0) return existing;
+	let lastSeq: number | undefined;
+	for (let i = existing.length - 1; i >= 0; i--) {
+		if (typeof existing[i].seq === 'number') {
+			lastSeq = existing[i].seq;
+			break;
+		}
+	}
+
+	const filtered = incoming.filter((item) => {
+		if (typeof item.seq === 'number' && lastSeq !== undefined) {
+			if (item.seq <= lastSeq) return false;
+			lastSeq = item.seq;
+		}
+		return true;
+	});
+
+	if (filtered.length === 0) return existing;
+	return [...existing, ...filtered].slice(-400);
+}
+
 interface AppState {
 	// ── Auth ───────────────────────────────
 	user: User | null;
@@ -105,11 +130,18 @@ interface AppState {
 
 	// ── Engine Modifiability & Microstructure Lab (NR-08 / S4-05) ──
 	engineLabOpen: boolean;
+	engineLabTab: 'structures' | 'latency' | 'microstructure' | 'feed' | 'scenarios';
 	engineLabConfig: EngineLabConfig;
 	lastOrderReceiptMs: number | null;
 	setEngineLabOpen: (open: boolean) => void;
+	setEngineLabTab: (tab: 'structures' | 'latency' | 'microstructure' | 'feed' | 'scenarios') => void;
+	openEngineLab: (tab?: 'structures' | 'latency' | 'microstructure' | 'feed' | 'scenarios') => void;
 	setEngineLabConfig: (config: EngineLabConfig) => void;
 	setLastOrderReceiptMs: (ms: number | null) => void;
+
+	// ── Multi-Agent Bot Simulator Panel ──
+	botPanelOpen: boolean;
+	setBotPanelOpen: (open: boolean) => void;
 
 	// ── Time-Travel Replay ("Flight Recorder") (NR-03 / S4-02) ──
 	isPlaybackMode: boolean;
@@ -302,9 +334,21 @@ export const useStore = create<AppState>((set, get) => ({
 			if (get().isPlaybackMode) return;
 			if (item.symbol && item.symbol !== get().activeSymbol) return;
 			set((state) => ({
-				priceHistory: [...state.priceHistory, item].slice(-400),
+				priceHistory: appendPriceHistoryItems(state.priceHistory, [item]),
 			}));
 		});
+
+		socket.on(
+			'priceHistoryBatch',
+			(payload: { symbol?: string; items: PriceHistoryItem[] }) => {
+				if (get().isPlaybackMode) return;
+				if (!payload?.items?.length) return;
+				if (payload.symbol && payload.symbol !== get().activeSymbol) return;
+				set((state) => ({
+					priceHistory: appendPriceHistoryItems(state.priceHistory, payload.items),
+				}));
+			},
+		);
 
 		socket.on(
 			'priceHistorySnapshotSync',
@@ -333,6 +377,27 @@ export const useStore = create<AppState>((set, get) => ({
 			});
 		});
 
+		socket.on(
+			'tradeBatch',
+			(payload: { symbol?: string; trades: Trade[] }) => {
+				if (get().isPlaybackMode) return;
+				if (!payload?.trades?.length) return;
+				if (payload.symbol && payload.symbol !== get().activeSymbol) return;
+				set((state) => {
+					const seen = new Set(state.recentTrades.map((t) => t.id));
+					const fresh = payload.trades.filter((t) => {
+						if (seen.has(t.id)) return false;
+						seen.add(t.id);
+						return true;
+					});
+					if (fresh.length === 0) return state;
+					return {
+						recentTrades: [...fresh, ...state.recentTrades].slice(0, 25),
+					};
+				});
+			},
+		);
+
 		socket.on('symbolTickers', (tickers: Record<string, SymbolTicker>) => {
 			if (!tickers) return;
 			set((state) => ({
@@ -352,7 +417,16 @@ export const useStore = create<AppState>((set, get) => ({
 
 		socket.on('engineLabConfigUpdate', (config: EngineLabConfig) => {
 			if (!config) return;
-			set({ engineLabConfig: config });
+			set({
+				engineLabConfig: {
+					...DEFAULT_ENGINE_LAB_CONFIG,
+					...config,
+					feed: {
+						...DEFAULT_ENGINE_LAB_CONFIG.feed,
+						...(config.feed ?? {}),
+					},
+				},
+			});
 		});
 
 		socket.on('marketParamsUpdate', (params: Record<string, MarketParams>) => {
@@ -549,9 +623,30 @@ export const useStore = create<AppState>((set, get) => ({
 
 	// Engine Modifiability & Microstructure Lab (NR-08 / S4-05)
 	engineLabOpen: false,
+	engineLabTab: 'structures',
 	engineLabConfig: DEFAULT_ENGINE_LAB_CONFIG,
 	lastOrderReceiptMs: null,
 	setEngineLabOpen: (engineLabOpen) => set({ engineLabOpen }),
-	setEngineLabConfig: (engineLabConfig) => set({ engineLabConfig }),
+	setEngineLabTab: (engineLabTab) => set({ engineLabTab }),
+	openEngineLab: (tab) =>
+		set((state) => ({
+			engineLabOpen: true,
+			engineLabTab: tab ?? state.engineLabTab,
+		})),
+	setEngineLabConfig: (engineLabConfig) =>
+		set({
+			engineLabConfig: {
+				...DEFAULT_ENGINE_LAB_CONFIG,
+				...engineLabConfig,
+				feed: {
+					...DEFAULT_ENGINE_LAB_CONFIG.feed,
+					...(engineLabConfig.feed ?? {}),
+				},
+			},
+		}),
 	setLastOrderReceiptMs: (lastOrderReceiptMs) => set({ lastOrderReceiptMs }),
+
+	// Multi-Agent Bot Simulator Panel
+	botPanelOpen: false,
+	setBotPanelOpen: (botPanelOpen) => set({ botPanelOpen }),
 }));

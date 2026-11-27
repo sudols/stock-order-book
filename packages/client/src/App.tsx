@@ -12,6 +12,7 @@ import { ExecutionTraceModal } from './components/ExecutionTraceModal';
 import { TimeTravelScrubber } from './components/TimeTravelScrubber';
 import { LatencyCockpit } from './components/LatencyCockpit';
 import { EngineLabModal } from './components/engine-lab/EngineLabModal';
+import { BotControlPanel } from './components/BotControlPanel';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -27,6 +28,7 @@ export default function App() {
 	const setError = useStore((s) => s.setError);
 	const isPlaybackMode = useStore((s) => s.isPlaybackMode);
 	const setEngineLabOpen = useStore((s) => s.setEngineLabOpen);
+	const setBotPanelOpen = useStore((s) => s.setBotPanelOpen);
 
 	useEffect(() => {
 		if (!auth) return;
@@ -111,6 +113,13 @@ export default function App() {
 							Engine Lab
 						</Button>
 						<Button
+							variant="outline"
+							size="sm"
+							onClick={() => setBotPanelOpen(true)}
+						>
+							Bot Controls
+						</Button>
+						<Button
 							variant="secondary"
 							size="sm"
 							onClick={async () => {
@@ -181,6 +190,9 @@ export default function App() {
 
 			{/* Engine Modifiability & Microstructure Sandbox Modal (NR-08 / S4-05) */}
 			<EngineLabModal />
+
+			{/* Multi-Agent Bot Simulator & Pricing Controls */}
+			<BotControlPanel />
 		</div>
 	);
 }

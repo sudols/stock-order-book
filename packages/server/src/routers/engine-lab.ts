@@ -7,6 +7,7 @@ import type {
   EngineBenchmarkResult,
   LabScenarioEvent,
   LabScenarioResult,
+  MarketFeedConfig,
   Order,
 } from '@orderbook/shared';
 import type { MatchingEngine } from '../matching-engine.js';
@@ -316,8 +317,9 @@ export async function runEngineLabScenario(
 export function createEngineLabRouter(deps: {
   matchingEngine: MatchingEngine;
   io: SocketServer;
+  onFeedConfigChanged?: (feed: MarketFeedConfig) => void;
 }) {
-  const { matchingEngine, io } = deps;
+  const { matchingEngine, io, onFeedConfigChanged } = deps;
 
   return t.router({
     getConfig: t.procedure.query(() => {
@@ -370,10 +372,28 @@ export function createEngineLabRouter(deps: {
           spoofingThrottleEnabled: z.boolean().optional(),
           maxCancelsPerWindow: z.number().min(1).max(50).optional(),
           cancelWindowMs: z.number().min(200).max(10000).optional(),
+          autoHaltOnCircuitHit: z.boolean().optional(),
+          circuitHaltMode: z.enum(['MANUAL_RESUME', 'TIMED_COOLDOWN']).optional(),
+          circuitHaltCooldownSec: z.number().int().min(5).max(120).optional(),
         }),
       )
       .mutation(({ input }) => {
         matchingEngine.microstructurePolicy.updateConfig(input);
+        const config = matchingEngine.getEngineLabConfig();
+        io.emit('engineLabConfigUpdate', config);
+        return config;
+      }),
+
+    updateMarketFeed: t.procedure
+      .input(
+        z.object({
+          broadcastIntervalMs: z.number().int().min(50).max(5000).optional(),
+          chartWindowSize: z.number().int().min(20).max(400).optional(),
+        }),
+      )
+      .mutation(({ input }) => {
+        const feed = matchingEngine.updateMarketFeedConfig(input);
+        onFeedConfigChanged?.(feed);
         const config = matchingEngine.getEngineLabConfig();
         io.emit('engineLabConfigUpdate', config);
         return config;
@@ -401,16 +421,21 @@ export function createEngineLabRouter(deps: {
           ...(input.circuitLimitPct !== undefined
             ? { circuitLimitPct: input.circuitLimitPct }
             : {}),
-          ...(input.isHalted !== undefined ? { isHalted: input.isHalted } : {}),
         };
         matchingEngine.setMarketParams(input.symbol, updated);
-        const allParams = matchingEngine.getAllMarketParams();
-        io.emit('marketParamsUpdate', allParams);
-        io.to('tickers').emit(
-          'symbolTickerUpdate',
-          matchingEngine.getSymbolTicker(input.symbol),
-        );
-        return updated;
+        if (input.isHalted !== undefined) {
+          matchingEngine.setSymbolHalted(input.symbol, input.isHalted, {
+            reason: input.isHalted ? 'Manual trading halt via Engine Lab' : undefined,
+          });
+        } else {
+          const allParams = matchingEngine.getAllMarketParams();
+          io.emit('marketParamsUpdate', allParams);
+          io.to('tickers').emit(
+            'symbolTickerUpdate',
+            matchingEngine.getSymbolTicker(input.symbol),
+          );
+        }
+        return matchingEngine.getMarketParams(input.symbol) ?? updated;
       }),
 
     clearFbaBatch: t.procedure

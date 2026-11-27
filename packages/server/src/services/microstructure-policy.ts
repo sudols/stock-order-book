@@ -48,6 +48,9 @@ export class MicrostructurePolicyEngine {
       spoofingThrottleEnabled: initial?.spoofingThrottleEnabled ?? false,
       maxCancelsPerWindow: initial?.maxCancelsPerWindow ?? 5,
       cancelWindowMs: initial?.cancelWindowMs ?? 2000,
+      autoHaltOnCircuitHit: initial?.autoHaltOnCircuitHit ?? false,
+      circuitHaltMode: initial?.circuitHaltMode ?? 'TIMED_COOLDOWN',
+      circuitHaltCooldownSec: initial?.circuitHaltCooldownSec ?? 15,
     };
   }
 

@@ -17,6 +17,8 @@ export type SelfTradePreventionPolicy =
 
 export type AuctionMode = 'CDA' | 'FBA';
 
+export type CircuitHaltMode = 'MANUAL_RESUME' | 'TIMED_COOLDOWN';
+
 export type ExecutionFlag = 'GTC' | 'IOC' | 'FOK' | 'POST_ONLY' | 'ICEBERG';
 
 export type JitterDistribution = 'NONE' | 'UNIFORM' | 'GAUSSIAN';
@@ -47,12 +49,26 @@ export interface MicrostructurePolicyConfig {
   spoofingThrottleEnabled: boolean;
   maxCancelsPerWindow: number;
   cancelWindowMs: number;
+  /** Automatically halt trading when a trade hits lowerBand or upperBand */
+  autoHaltOnCircuitHit: boolean;
+  /** Behavior on auto-halt: stay halted until manual resume or auto-resume after cooldown */
+  circuitHaltMode: CircuitHaltMode;
+  /** Cooldown duration in seconds when circuitHaltMode === 'TIMED_COOLDOWN' (5–120s) */
+  circuitHaltCooldownSec: number;
+}
+
+export interface MarketFeedConfig {
+  /** Fixed server-to-client WebSocket broadcast / conflation interval in ms (50–5000ms) */
+  broadcastIntervalMs: number;
+  /** Fixed number of price points displayed in the frontend trading chart window (20–400) */
+  chartWindowSize: number;
 }
 
 export interface EngineLabConfig {
   dataStructures: DataStructureConfig;
   latency: LatencyInjectionConfig;
   microstructure: MicrostructurePolicyConfig;
+  feed: MarketFeedConfig;
 }
 
 export const DEFAULT_ENGINE_LAB_CONFIG: EngineLabConfig = {
@@ -75,6 +91,13 @@ export const DEFAULT_ENGINE_LAB_CONFIG: EngineLabConfig = {
     spoofingThrottleEnabled: false,
     maxCancelsPerWindow: 5,
     cancelWindowMs: 2000,
+    autoHaltOnCircuitHit: false,
+    circuitHaltMode: 'TIMED_COOLDOWN',
+    circuitHaltCooldownSec: 15,
+  },
+  feed: {
+    broadcastIntervalMs: 250,
+    chartWindowSize: 100,
   },
 };
 
