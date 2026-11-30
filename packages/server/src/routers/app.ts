@@ -29,6 +29,7 @@ export function createAppRouter(deps: {
 	aiTutorService?: AITutorService;
 	markOrderbookDirty?: (symbol: string) => void;
 	onFeedConfigChanged?: (feed: MarketFeedConfig) => void;
+	requireAuthForAiTutor?: boolean;
 }) {
 	const {
 		matchingEngine,
@@ -38,6 +39,7 @@ export function createAppRouter(deps: {
 		aiTutorService = initializeAITutorService(matchingEngine),
 		markOrderbookDirty: externalMarkDirty,
 		onFeedConfigChanged,
+		requireAuthForAiTutor = false,
 	} = deps;
 
 	const dirtySymbols = new Set<string>();
@@ -300,6 +302,12 @@ export function createAppRouter(deps: {
 					}),
 				)
 				.mutation(async ({ input }) => {
+					if (requireAuthForAiTutor) {
+						if (!input.token) {
+							throw new Error('Unauthorized: Sign in required to use AI Tutor');
+						}
+						await verifyFirebaseToken(input.token);
+					}
 					return await aiTutorService.askQuestion({
 						message: input.message,
 						symbol: input.symbol,
@@ -311,9 +319,16 @@ export function createAppRouter(deps: {
 					z.object({
 						message: z.string().min(1),
 						symbol: z.string().optional().default('TCS'),
+						token: z.string().optional(),
 					}),
 				)
 				.query(async ({ input }) => {
+					if (requireAuthForAiTutor) {
+						if (!input.token) {
+							throw new Error('Unauthorized: Sign in required to use AI Tutor');
+						}
+						await verifyFirebaseToken(input.token);
+					}
 					return await aiTutorService.askQuestion({
 						message: input.message,
 						symbol: input.symbol,

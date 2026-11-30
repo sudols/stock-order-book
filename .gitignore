@@ -21,3 +21,6 @@ packages/matching-engine-go/matching-engine
 # Local database volumes
 postgres_data/
 
+# Runtime growth analytics event log
+packages/server/data/growth-events.jsonl
+

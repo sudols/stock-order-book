@@ -1,4 +1,7 @@
 import 'dotenv/config';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import express from 'express';
 import cors from 'cors';
 import http from 'node:http';
@@ -14,6 +17,14 @@ import { ledgerService } from './services/ledger.js';
 import { initializeAITutorService } from './services/ai-tutor.js';
 import { walRecoveryService } from './services/wal-recovery.js';
 import { MarketFeedBroadcaster } from './services/market-feed-broadcaster.js';
+import { verifyFirebaseToken } from './middleware/auth.js';
+import { growthAnalyticsService } from './services/growth-analytics.js';
+import {
+  generateRobotsTxt,
+  generateSitemapXml,
+  injectSeoIntoHtml,
+  resolveRouteSeo,
+} from './services/seo.js';
 import rateLimit from 'express-rate-limit';
 
 const PORT = Number(process.env.PORT) || 3001;
@@ -161,10 +172,17 @@ io.on('connection', (socket) => {
     socket.emit('telemetry:pong', { clientTs, serverTs: Date.now() });
   });
 
-  // Agentic AI Tutor conversation handler (NR-02)
-  socket.on('aiTutor:ask', async (data: { message: string; symbol?: string }, callback) => {
+  // Agentic AI Tutor conversation handler (NR-02) — gated behind Firebase auth to prevent API abuse
+  socket.on('aiTutor:ask', async (data: { message: string; symbol?: string; token?: string }, callback) => {
     try {
-      const response = await aiTutorService.askQuestion(data);
+      if (!data?.token) {
+        throw new Error('Authentication required to use AI Tutor');
+      }
+      await verifyFirebaseToken(data.token);
+      const response = await aiTutorService.askQuestion({
+        message: data.message,
+        symbol: data.symbol,
+      });
       if (typeof callback === 'function') {
         callback({ success: true, ...response });
       }
@@ -216,6 +234,7 @@ const appRouter = createAppRouter({
   aiTutorService,
   markOrderbookDirty: (symbol) => marketFeedBroadcaster.markBookDirty(symbol),
   onFeedConfigChanged: (feed) => marketFeedBroadcaster.setIntervalMs(feed.broadcastIntervalMs),
+  requireAuthForAiTutor: true,
 });
 
 app.use(
@@ -350,6 +369,55 @@ app.post('/api/test/simulate-crash', async (req, res) => {
     process.kill(process.pid, 'SIGKILL');
   }, 25);
 });
+
+// ── Technical SEO & Growth Hacking Endpoints ──────────────
+app.get('/robots.txt', (_req, res) => {
+  res.type('text/plain').send(generateRobotsTxt());
+});
+
+app.get('/sitemap.xml', (_req, res) => {
+  const xml = generateSitemapXml(matchingEngine.getAllMarketParams());
+  res.type('application/xml').send(xml);
+});
+
+app.get('/api/seo/meta', (req, res) => {
+  const rawPath = typeof req.query.path === 'string' && req.query.path.trim() ? req.query.path : '/';
+  const seo = resolveRouteSeo(rawPath, matchingEngine.getAllMarketParams());
+  res.status(200).json(seo);
+});
+
+app.post('/api/growth/event', (req, res) => {
+  try {
+    const recorded = growthAnalyticsService.recordEvent(req.body);
+    res.status(201).json({ success: true, event: recorded });
+  } catch (err: any) {
+    res.status(400).json({ success: false, error: err?.message || 'Invalid growth event payload' });
+  }
+});
+
+app.get('/api/growth/summary', (_req, res) => {
+  res.status(200).json(growthAnalyticsService.getSummary());
+});
+
+// ── Optional Built Client SPA Serving with Crawler Meta Injection ──
+const __serverDir = path.dirname(fileURLToPath(import.meta.url));
+const clientDistDir = path.resolve(__serverDir, '../../client/dist');
+const clientIndexPath = path.join(clientDistDir, 'index.html');
+
+if (fs.existsSync(clientIndexPath)) {
+  const templateHtml = fs.readFileSync(clientIndexPath, 'utf-8');
+  app.use('/assets', express.static(path.join(clientDistDir, 'assets'), { maxAge: '30d', immutable: true }));
+  app.use(express.static(clientDistDir, { index: false }));
+
+  app.get('*', (req, res, next) => {
+    if (req.path.startsWith('/api') || req.path.startsWith('/trpc') || req.path.startsWith('/socket.io')) {
+      return next();
+    }
+    const seo = resolveRouteSeo(req.path, matchingEngine.getAllMarketParams());
+    const html = injectSeoIntoHtml(templateHtml, seo);
+    res.status(200).type('html').send(html);
+  });
+}
 
 // ── Start & Automated WAL Boot Recovery ──────────────────
 async function bootstrap() {
