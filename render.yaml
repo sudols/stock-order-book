@@ -3,13 +3,23 @@ services:
     name: orderbook-server
     env: node
     plan: free
-    buildCommand: pnpm install && pnpm build
-    startCommand: cd packages/server && pnpm start
+    buildCommand: pnpm install && pnpm --filter @orderbook/shared build && pnpm --filter @orderbook/server build
+    startCommand: cd packages/server && pnpm db:migrate && pnpm start
     envVars:
       - key: NODE_ENV
         value: production
       - key: PORT
         value: 3001
+      - key: SITE_URL
+        value: https://stock-order-book.apoorvapandey.me
+      # PostgreSQL 16 (ACID settlements, double-entry ledger, WAL)
+      - key: DATABASE_URL
+        sync: false
+      # Agentic AI Market Microstructure Tutor (NR-02)
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GEMINI_MODEL
+        value: gemini-flash-lite-latest
       # Auth configs
       - key: BOT_SECRET_KEY
         generateValue: true
