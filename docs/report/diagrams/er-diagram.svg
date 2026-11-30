@@ -1,0 +1,203 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 510" width="100%" font-family="Arial, Helvetica, sans-serif">
+  <rect width="860" height="510" fill="#ffffff" stroke="#cccccc" stroke-width="1"/>
+
+  <!-- Title Bar -->
+  <rect x="0" y="0" width="860" height="28" fill="#f2f2f2" stroke="#000000" stroke-width="1"/>
+  <text x="430" y="18" text-anchor="middle" font-size="11" font-weight="bold" fill="#000000">CONCEPTUAL ENTITY-RELATIONSHIP (ER) DIAGRAM — GLASS-BOX DBMS</text>
+
+  <!-- Connector Lines (drawn first so shapes sit on top) -->
+  <!-- USERS to HAS to PORTFOLIOS -->
+  <line x1="115" y1="205" x2="115" y2="110" stroke="#000000" stroke-width="1.3"/>
+  <line x1="115" y1="110" x2="295" y2="110" stroke="#000000" stroke-width="1.3"/>
+  <!-- USERS to OWNS to SECURITIES_HOLDINGS -->
+  <line x1="175" y1="220" x2="345" y2="220" stroke="#000000" stroke-width="1.3"/>
+  <!-- USERS to PLACES to ORDERS -->
+  <line x1="115" y1="245" x2="115" y2="340" stroke="#000000" stroke-width="1.3"/>
+  <line x1="115" y1="340" x2="345" y2="340" stroke="#000000" stroke-width="1.3"/>
+
+  <!-- SYMBOLS to TRACKS to SECURITIES_HOLDINGS -->
+  <line x1="680" y1="220" x2="495" y2="220" stroke="#000000" stroke-width="1.3"/>
+  <!-- SYMBOLS to LOGS to MARKET_EVENTS_WAL -->
+  <line x1="740" y1="200" x2="740" y2="110" stroke="#000000" stroke-width="1.3"/>
+  <!-- SYMBOLS to TRADES_IN to ORDERS -->
+  <line x1="705" y1="245" x2="705" y2="340" stroke="#000000" stroke-width="1.3"/>
+  <line x1="705" y1="340" x2="465" y2="340" stroke="#000000" stroke-width="1.3"/>
+
+  <!-- ORDERS to EXECUTES to TRADES -->
+  <line x1="405" y1="360" x2="405" y2="435" stroke="#000000" stroke-width="1.3"/>
+
+  <!-- TRADES to RECORDS to LEDGER_ENTRIES -->
+  <line x1="465" y1="455" x2="665" y2="455" stroke="#000000" stroke-width="1.3"/>
+
+  <!-- Attribute Connectors -->
+  <!-- USERS attrs -->
+  <line x1="75" y1="205" x2="48" y2="170" stroke="#555555" stroke-width="1"/>
+  <line x1="55" y1="225" x2="32" y2="225" stroke="#555555" stroke-width="1"/>
+  <line x1="75" y1="245" x2="48" y2="282" stroke="#555555" stroke-width="1"/>
+  <!-- PORTFOLIOS attrs -->
+  <line x1="330" y1="90" x2="295" y2="55" stroke="#555555" stroke-width="1"/>
+  <line x1="365" y1="90" x2="365" y2="55" stroke="#555555" stroke-width="1"/>
+  <line x1="405" y1="90" x2="440" y2="55" stroke="#555555" stroke-width="1"/>
+  <!-- WAL attrs -->
+  <line x1="700" y1="70" x2="645" y2="48" stroke="#555555" stroke-width="1"/>
+  <line x1="780" y1="70" x2="808" y2="48" stroke="#555555" stroke-width="1"/>
+  <!-- SYMBOLS attrs -->
+  <line x1="795" y1="210" x2="818" y2="178" stroke="#555555" stroke-width="1"/>
+  <line x1="800" y1="225" x2="822" y2="225" stroke="#555555" stroke-width="1"/>
+  <line x1="795" y1="240" x2="818" y2="270" stroke="#555555" stroke-width="1"/>
+  <!-- ORDERS attrs -->
+  <line x1="360" y1="360" x2="305" y2="392" stroke="#555555" stroke-width="1"/>
+  <line x1="345" y1="352" x2="265" y2="375" stroke="#555555" stroke-width="1"/>
+  <!-- TRADES attrs -->
+  <line x1="345" y1="455" x2="275" y2="455" stroke="#555555" stroke-width="1"/>
+  <line x1="365" y1="475" x2="330" y2="492" stroke="#555555" stroke-width="1"/>
+  <!-- LEDGER attrs -->
+  <line x1="715" y1="435" x2="680" y2="405" stroke="#555555" stroke-width="1"/>
+  <line x1="765" y1="435" x2="800" y2="405" stroke="#555555" stroke-width="1"/>
+
+  <!-- ==================== ENTITIES (Rectangles) ==================== -->
+  <!-- USERS -->
+  <rect x="55" y="205" width="120" height="40" fill="#f2f2f2" stroke="#000000" stroke-width="1.5"/>
+  <text x="115" y="229" text-anchor="middle" font-size="11" font-weight="bold">USERS</text>
+
+  <!-- PORTFOLIOS -->
+  <rect x="295" y="90" width="140" height="40" fill="#f2f2f2" stroke="#000000" stroke-width="1.5"/>
+  <text x="365" y="114" text-anchor="middle" font-size="11" font-weight="bold">PORTFOLIOS</text>
+
+  <!-- SECURITIES_HOLDINGS -->
+  <rect x="335" y="200" width="160" height="40" fill="#f2f2f2" stroke="#000000" stroke-width="1.5"/>
+  <text x="415" y="224" text-anchor="middle" font-size="10.5" font-weight="bold">SECURITIES_HOLDINGS</text>
+
+  <!-- SYMBOLS -->
+  <rect x="680" y="200" width="120" height="45" fill="#f2f2f2" stroke="#000000" stroke-width="1.5"/>
+  <text x="740" y="226" text-anchor="middle" font-size="11" font-weight="bold">SYMBOLS</text>
+
+  <!-- MARKET_EVENTS_WAL -->
+  <rect x="660" y="70" width="160" height="40" fill="#f2f2f2" stroke="#000000" stroke-width="1.5"/>
+  <text x="740" y="94" text-anchor="middle" font-size="10.5" font-weight="bold">MARKET_EVENTS_WAL</text>
+
+  <!-- ORDERS -->
+  <rect x="345" y="320" width="120" height="40" fill="#f2f2f2" stroke="#000000" stroke-width="1.5"/>
+  <text x="405" y="344" text-anchor="middle" font-size="11" font-weight="bold">ORDERS</text>
+
+  <!-- TRADES -->
+  <rect x="345" y="435" width="120" height="40" fill="#f2f2f2" stroke="#000000" stroke-width="1.5"/>
+  <text x="405" y="459" text-anchor="middle" font-size="11" font-weight="bold">TRADES</text>
+
+  <!-- LEDGER_ENTRIES -->
+  <rect x="665" y="435" width="145" height="40" fill="#f2f2f2" stroke="#000000" stroke-width="1.5"/>
+  <text x="737" y="459" text-anchor="middle" font-size="10.5" font-weight="bold">LEDGER_ENTRIES</text>
+
+  <!-- ==================== RELATIONSHIPS (Diamonds) ==================== -->
+  <!-- HAS (USERS - PORTFOLIOS) -->
+  <polygon points="205,92 245,110 205,128 165,110" fill="#ffffff" stroke="#000000" stroke-width="1.3"/>
+  <text x="205" y="114" text-anchor="middle" font-size="9.5" font-weight="bold">HAS</text>
+
+  <!-- OWNS (USERS - SECURITIES_HOLDINGS) -->
+  <polygon points="255,202 295,220 255,238 215,220" fill="#ffffff" stroke="#000000" stroke-width="1.3"/>
+  <text x="255" y="224" text-anchor="middle" font-size="9.5" font-weight="bold">OWNS</text>
+
+  <!-- TRACKS (SECURITIES_HOLDINGS - SYMBOLS) -->
+  <polygon points="585,202 628,220 585,238 542,220" fill="#ffffff" stroke="#000000" stroke-width="1.3"/>
+  <text x="585" y="224" text-anchor="middle" font-size="9" font-weight="bold">TRACKS</text>
+
+  <!-- PLACES (USERS - ORDERS) -->
+  <polygon points="230,322 272,340 230,358 188,340" fill="#ffffff" stroke="#000000" stroke-width="1.3"/>
+  <text x="230" y="344" text-anchor="middle" font-size="9.5" font-weight="bold">PLACES</text>
+
+  <!-- FOR (ORDERS - SYMBOLS) -->
+  <polygon points="585,322 625,340 585,358 545,340" fill="#ffffff" stroke="#000000" stroke-width="1.3"/>
+  <text x="585" y="344" text-anchor="middle" font-size="9.5" font-weight="bold">FOR</text>
+
+  <!-- LOGS (SYMBOLS - MARKET_EVENTS_WAL) -->
+  <polygon points="740,137 780,155 740,173 700,155" fill="#ffffff" stroke="#000000" stroke-width="1.3"/>
+  <text x="740" y="159" text-anchor="middle" font-size="9.5" font-weight="bold">LOGS</text>
+
+  <!-- EXECUTES (ORDERS - TRADES) -->
+  <polygon points="405,378 450,396 405,414 360,396" fill="#ffffff" stroke="#000000" stroke-width="1.3"/>
+  <text x="405" y="400" text-anchor="middle" font-size="9" font-weight="bold">EXECUTES</text>
+
+  <!-- RECORDS (TRADES - LEDGER_ENTRIES) -->
+  <polygon points="565,437 612,455 565,473 518,455" fill="#ffffff" stroke="#000000" stroke-width="1.3"/>
+  <text x="565" y="459" text-anchor="middle" font-size="9" font-weight="bold">RECORDS</text>
+
+  <!-- ==================== CARDINALITIES ==================== -->
+  <text x="123" y="196" font-size="10" font-weight="bold">1</text>
+  <text x="282" y="105" font-size="10" font-weight="bold">1</text>
+
+  <text x="184" y="215" font-size="10" font-weight="bold">1</text>
+  <text x="320" y="215" font-size="10" font-weight="bold">N</text>
+
+  <text x="502" y="215" font-size="10" font-weight="bold">N</text>
+  <text x="665" y="215" font-size="10" font-weight="bold">1</text>
+
+  <text x="123" y="260" font-size="10" font-weight="bold">1</text>
+  <text x="330" y="335" font-size="10" font-weight="bold">N</text>
+
+  <text x="472" y="335" font-size="10" font-weight="bold">N</text>
+  <text x="692" y="260" font-size="10" font-weight="bold">1</text>
+
+  <text x="747" y="194" font-size="10" font-weight="bold">1</text>
+  <text x="747" y="124" font-size="10" font-weight="bold">N</text>
+
+  <text x="413" y="373" font-size="10" font-weight="bold">2</text>
+  <text x="413" y="430" font-size="10" font-weight="bold">N</text>
+
+  <text x="472" y="450" font-size="10" font-weight="bold">1</text>
+  <text x="650" y="450" font-size="10" font-weight="bold">N</text>
+
+  <!-- ==================== KEY ATTRIBUTES (Ovals) ==================== -->
+  <!-- USERS -->
+  <ellipse cx="42" cy="158" rx="34" ry="13" fill="#ffffff" stroke="#444444" stroke-width="1"/>
+  <text x="42" y="161" text-anchor="middle" font-size="8.5" text-decoration="underline">user_id</text>
+  <ellipse cx="32" cy="225" rx="30" ry="12" fill="#ffffff" stroke="#444444" stroke-width="1"/>
+  <text x="32" y="228" text-anchor="middle" font-size="8.5">username</text>
+  <ellipse cx="42" cy="292" rx="26" ry="12" fill="#ffffff" stroke="#444444" stroke-width="1"/>
+  <text x="42" y="295" text-anchor="middle" font-size="8.5">role</text>
+
+  <!-- PORTFOLIOS -->
+  <ellipse cx="285" cy="48" rx="38" ry="12" fill="#ffffff" stroke="#444444" stroke-width="1"/>
+  <text x="285" y="51" text-anchor="middle" font-size="8" text-decoration="underline">portfolio_id</text>
+  <ellipse cx="365" cy="48" rx="38" ry="12" fill="#ffffff" stroke="#444444" stroke-width="1"/>
+  <text x="365" y="51" text-anchor="middle" font-size="8">cash_balance</text>
+  <ellipse cx="448" cy="48" rx="36" ry="12" fill="#ffffff" stroke="#444444" stroke-width="1"/>
+  <text x="448" y="51" text-anchor="middle" font-size="8">locked_cash</text>
+
+  <!-- WAL -->
+  <ellipse cx="635" cy="44" rx="32" ry="12" fill="#ffffff" stroke="#444444" stroke-width="1"/>
+  <text x="635" y="47" text-anchor="middle" font-size="8" text-decoration="underline">event_id</text>
+  <ellipse cx="812" cy="44" rx="38" ry="12" fill="#ffffff" stroke="#444444" stroke-width="1"/>
+  <text x="812" y="47" text-anchor="middle" font-size="8">sequence_no</text>
+
+  <!-- SYMBOLS -->
+  <ellipse cx="818" cy="166" rx="34" ry="12" fill="#ffffff" stroke="#444444" stroke-width="1"/>
+  <text x="818" y="169" text-anchor="middle" font-size="8" text-decoration="underline">symbol_id</text>
+  <ellipse cx="824" cy="225" rx="32" ry="12" fill="#ffffff" stroke="#444444" stroke-width="1"/>
+  <text x="824" y="228" text-anchor="middle" font-size="8">base_price</text>
+  <ellipse cx="818" cy="280" rx="32" ry="12" fill="#ffffff" stroke="#444444" stroke-width="1"/>
+  <text x="818" y="283" text-anchor="middle" font-size="8">tick_size</text>
+
+  <!-- ORDERS -->
+  <ellipse cx="298" cy="400" rx="32" ry="12" fill="#ffffff" stroke="#444444" stroke-width="1"/>
+  <text x="298" y="403" text-anchor="middle" font-size="8" text-decoration="underline">order_id</text>
+  <ellipse cx="235" cy="378" rx="36" ry="12" fill="#ffffff" stroke="#444444" stroke-width="1"/>
+  <text x="235" y="381" text-anchor="middle" font-size="8">side, status</text>
+
+  <!-- TRADES -->
+  <ellipse cx="242" cy="455" rx="32" ry="12" fill="#ffffff" stroke="#444444" stroke-width="1"/>
+  <text x="242" y="458" text-anchor="middle" font-size="8" text-decoration="underline">trade_id</text>
+  <ellipse cx="305" cy="494" rx="44" ry="12" fill="#ffffff" stroke="#444444" stroke-width="1"/>
+  <text x="305" y="497" text-anchor="middle" font-size="8">price, quantity</text>
+
+  <!-- LEDGER_ENTRIES -->
+  <ellipse cx="668" cy="396" rx="32" ry="12" fill="#ffffff" stroke="#444444" stroke-width="1"/>
+  <text x="668" y="399" text-anchor="middle" font-size="8" text-decoration="underline">entry_id</text>
+  <ellipse cx="805" cy="396" rx="42" ry="12" fill="#ffffff" stroke="#444444" stroke-width="1"/>
+  <text x="805" y="399" text-anchor="middle" font-size="8">debit, credit</text>
+
+  <!-- Legend -->
+  <rect x="20" y="452" width="175" height="44" fill="#ffffff" stroke="#888888" stroke-width="1"/>
+  <text x="28" y="467" font-size="8.5" font-weight="bold">Notation Legend:</text>
+  <text x="28" y="480" font-size="8">Rectangle = Entity | Diamond = Relation</text>
+  <text x="28" y="492" font-size="8">Oval = Attribute | Underlined = PK</text>
+</svg>

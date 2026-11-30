@@ -1,0 +1,164 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 560" width="100%" font-family="Arial, Helvetica, sans-serif">
+  <rect width="880" height="560" fill="#ffffff" stroke="#cccccc" stroke-width="1"/>
+
+  <!-- Title Bar -->
+  <rect x="0" y="0" width="880" height="28" fill="#f2f2f2" stroke="#000000" stroke-width="1"/>
+  <text x="440" y="18" text-anchor="middle" font-size="11" font-weight="bold" fill="#000000">LOGICAL RELATIONAL SCHEMA ARCHITECTURE (8 TABLES — PK, FK &amp; REFERENTIAL INTEGRITY)</text>
+
+  <!-- ==================== CONNECTORS ==================== -->
+  <!-- users (x=245..415) <-> portfolios (x=30..195) [1:1] -->
+  <line x1="195" y1="88" x2="245" y2="88" stroke="#000000" stroke-width="1.3"/>
+  <text x="202" y="83" font-size="9" font-weight="bold">1</text>
+  <text x="234" y="83" font-size="9" font-weight="bold">1</text>
+
+  <!-- users -> securities_holdings (x=465..635) [1:N] -->
+  <line x1="415" y1="88" x2="465" y2="88" stroke="#000000" stroke-width="1.3"/>
+  <text x="421" y="83" font-size="9" font-weight="bold">1</text>
+  <text x="452" y="83" font-size="9" font-weight="bold">N</text>
+
+  <!-- symbols (x=685..855) -> securities_holdings [1:N] -->
+  <line x1="685" y1="88" x2="635" y2="88" stroke="#000000" stroke-width="1.3"/>
+  <text x="674" y="83" font-size="9" font-weight="bold">1</text>
+  <text x="641" y="83" font-size="9" font-weight="bold">N</text>
+
+  <!-- users (x=330, y=185) -> orders (x=330, y=285) [1:N] -->
+  <line x1="330" y1="185" x2="330" y2="285" stroke="#000000" stroke-width="1.3"/>
+  <text x="336" y="200" font-size="9" font-weight="bold">1</text>
+  <text x="336" y="278" font-size="9" font-weight="bold">N</text>
+
+  <!-- symbols (x=770, y=205) -> market_events_wal (x=770, y=285) [1:N] -->
+  <line x1="770" y1="205" x2="770" y2="285" stroke="#000000" stroke-width="1.3"/>
+  <text x="776" y="220" font-size="9" font-weight="bold">1</text>
+  <text x="776" y="278" font-size="9" font-weight="bold">N</text>
+
+  <!-- symbols (x=740, y=205) -> bus y=245 -> orders (x=370) & trades (x=550) -->
+  <polyline points="740,205 740,245 370,245 370,285" fill="none" stroke="#000000" stroke-width="1.2"/>
+  <line x1="550" y1="245" x2="550" y2="285" stroke="#000000" stroke-width="1.2"/>
+  <text x="727" y="220" font-size="9" font-weight="bold">1</text>
+  <text x="375" y="278" font-size="9" font-weight="bold">N</text>
+  <text x="555" y="278" font-size="9" font-weight="bold">N</text>
+
+  <!-- orders (x=415) -> trades (x=465) [1:N buy/sell] -->
+  <line x1="415" y1="365" x2="465" y2="365" stroke="#000000" stroke-width="1.3"/>
+  <text x="421" y="360" font-size="9" font-weight="bold">1</text>
+  <text x="452" y="360" font-size="9" font-weight="bold">N</text>
+
+  <!-- users (x=280, y=185) -> ledger_entries (x=115, y=285) via clean left bus -->
+  <polyline points="280,185 280,225 115,225 115,285" fill="none" stroke="#444444" stroke-width="1.1" stroke-dasharray="4,2"/>
+  <text x="268" y="200" font-size="9" font-weight="bold">1</text>
+  <text x="121" y="278" font-size="9" font-weight="bold">N</text>
+
+  <!-- trades (x=550, y=500) -> ledger_entries (x=115, y=500) via bottom bus -->
+  <polyline points="550,490 550,520 115,520 115,490" fill="none" stroke="#000000" stroke-width="1.2"/>
+  <text x="555" y="508" font-size="9" font-weight="bold">1</text>
+  <text x="121" y="508" font-size="9" font-weight="bold">N</text>
+
+  <!-- ==================== ROW 1 TABLES ==================== -->
+  <!-- 1. PORTFOLIOS -->
+  <rect x="30" y="45" width="165" height="130" fill="#ffffff" stroke="#000000" stroke-width="1.4"/>
+  <rect x="30" y="45" width="165" height="22" fill="#e6e6e6" stroke="#000000" stroke-width="1"/>
+  <text x="112" y="60" text-anchor="middle" font-size="10" font-weight="bold">portfolios</text>
+  <text x="38" y="82" font-size="8.5"><tspan font-weight="bold">[PK]</tspan> portfolio_id (UUID)</text>
+  <text x="38" y="98" font-size="8.5"><tspan font-weight="bold">[FK, UQ]</tspan> user_id</text>
+  <text x="38" y="114" font-size="8.5">cash_balance (NUMERIC)</text>
+  <text x="38" y="130" font-size="8.5">locked_cash (NUMERIC)</text>
+  <text x="38" y="146" font-size="8.5">updated_at (TIMESTAMPTZ)</text>
+  <text x="38" y="164" font-size="7.5" fill="#444444">CHECK: cash &gt;= 0, locked &gt;= 0</text>
+
+  <!-- 2. USERS -->
+  <rect x="245" y="45" width="170" height="140" fill="#ffffff" stroke="#000000" stroke-width="1.4"/>
+  <rect x="245" y="45" width="170" height="22" fill="#e6e6e6" stroke="#000000" stroke-width="1"/>
+  <text x="330" y="60" text-anchor="middle" font-size="10" font-weight="bold">users</text>
+  <text x="253" y="82" font-size="8.5"><tspan font-weight="bold">[PK]</tspan> user_id (UUID)</text>
+  <text x="253" y="98" font-size="8.5"><tspan font-weight="bold">[UQ]</tspan> username (VARCHAR)</text>
+  <text x="253" y="114" font-size="8.5"><tspan font-weight="bold">[UQ]</tspan> email (VARCHAR)</text>
+  <text x="253" y="130" font-size="8.5">role (VARCHAR)</text>
+  <text x="253" y="146" font-size="8.5">created_at (TIMESTAMPTZ)</text>
+  <text x="253" y="168" font-size="7.5" fill="#444444">CHECK: STUDENT/INSTRUCTOR/AUDITOR</text>
+
+  <!-- 3. SECURITIES_HOLDINGS -->
+  <rect x="465" y="45" width="170" height="150" fill="#ffffff" stroke="#000000" stroke-width="1.4"/>
+  <rect x="465" y="45" width="170" height="22" fill="#e6e6e6" stroke="#000000" stroke-width="1"/>
+  <text x="550" y="60" text-anchor="middle" font-size="10" font-weight="bold">securities_holdings</text>
+  <text x="473" y="82" font-size="8.5"><tspan font-weight="bold">[PK]</tspan> holding_id (UUID)</text>
+  <text x="473" y="98" font-size="8.5"><tspan font-weight="bold">[FK, UQ]</tspan> user_id</text>
+  <text x="473" y="114" font-size="8.5"><tspan font-weight="bold">[FK, UQ]</tspan> symbol_id</text>
+  <text x="473" y="130" font-size="8.5">quantity (INTEGER)</text>
+  <text x="473" y="146" font-size="8.5">locked_quantity (INTEGER)</text>
+  <text x="473" y="162" font-size="8.5">updated_at (TIMESTAMPTZ)</text>
+  <text x="473" y="182" font-size="7.5" fill="#444444">UQ(user_id, symbol_id)</text>
+
+  <!-- 4. SYMBOLS -->
+  <rect x="685" y="45" width="170" height="160" fill="#ffffff" stroke="#000000" stroke-width="1.4"/>
+  <rect x="685" y="45" width="170" height="22" fill="#e6e6e6" stroke="#000000" stroke-width="1"/>
+  <text x="770" y="60" text-anchor="middle" font-size="10" font-weight="bold">symbols</text>
+  <text x="693" y="82" font-size="8.5"><tspan font-weight="bold">[PK]</tspan> symbol_id (VARCHAR)</text>
+  <text x="693" y="98" font-size="8.5">company_name (VARCHAR)</text>
+  <text x="693" y="114" font-size="8.5">tick_size (NUMERIC)</text>
+  <text x="693" y="130" font-size="8.5">lot_size (INTEGER)</text>
+  <text x="693" y="146" font-size="8.5">base_price (NUMERIC)</text>
+  <text x="693" y="162" font-size="8.5">circuit_limit_pct (NUMERIC)</text>
+  <text x="693" y="178" font-size="8.5">is_halted (BOOLEAN)</text>
+  <text x="693" y="195" font-size="7.5" fill="#444444">ON DELETE RESTRICT</text>
+
+  <!-- ==================== ROW 2 TABLES ==================== -->
+  <!-- 5. LEDGER_ENTRIES -->
+  <rect x="30" y="285" width="165" height="205" fill="#ffffff" stroke="#000000" stroke-width="1.4"/>
+  <rect x="30" y="285" width="165" height="22" fill="#e6e6e6" stroke="#000000" stroke-width="1"/>
+  <text x="112" y="300" text-anchor="middle" font-size="10" font-weight="bold">ledger_entries</text>
+  <text x="38" y="322" font-size="8.5"><tspan font-weight="bold">[PK]</tspan> entry_id (BIGSERIAL)</text>
+  <text x="38" y="338" font-size="8.5">transaction_id (UUID)</text>
+  <text x="38" y="354" font-size="8.5">account_id (UUID)</text>
+  <text x="38" y="370" font-size="8.5">account_type (CASH/SEC)</text>
+  <text x="38" y="386" font-size="8.5"><tspan font-weight="bold">[FK]</tspan> symbol_id</text>
+  <text x="38" y="402" font-size="8.5">debit (NUMERIC)</text>
+  <text x="38" y="418" font-size="8.5">credit (NUMERIC)</text>
+  <text x="38" y="434" font-size="8.5">description (TEXT)</text>
+  <text x="38" y="450" font-size="8.5">created_at (TIMESTAMPTZ)</text>
+  <text x="38" y="476" font-size="7.5" fill="#444444">TRIGGER: SUM(debit)=SUM(credit)</text>
+
+  <!-- 6. ORDERS -->
+  <rect x="245" y="285" width="170" height="205" fill="#ffffff" stroke="#000000" stroke-width="1.4"/>
+  <rect x="245" y="285" width="170" height="22" fill="#e6e6e6" stroke="#000000" stroke-width="1"/>
+  <text x="330" y="300" text-anchor="middle" font-size="10" font-weight="bold">orders</text>
+  <text x="253" y="322" font-size="8.5"><tspan font-weight="bold">[PK]</tspan> order_id (UUID)</text>
+  <text x="253" y="338" font-size="8.5"><tspan font-weight="bold">[FK]</tspan> user_id</text>
+  <text x="253" y="354" font-size="8.5"><tspan font-weight="bold">[FK]</tspan> symbol_id</text>
+  <text x="253" y="370" font-size="8.5">side (BUY / SELL)</text>
+  <text x="253" y="386" font-size="8.5">order_type (LIMIT / MARKET)</text>
+  <text x="253" y="402" font-size="8.5">price (NUMERIC)</text>
+  <text x="253" y="418" font-size="8.5">initial_quantity (INT)</text>
+  <text x="253" y="434" font-size="8.5">remaining_quantity (INT)</text>
+  <text x="253" y="450" font-size="8.5">status (RESTING/FILLED/...)</text>
+  <text x="253" y="466" font-size="8.5">placed_at (TIMESTAMPTZ)</text>
+
+  <!-- 7. TRADES -->
+  <rect x="465" y="285" width="170" height="205" fill="#ffffff" stroke="#000000" stroke-width="1.4"/>
+  <rect x="465" y="285" width="170" height="22" fill="#e6e6e6" stroke="#000000" stroke-width="1"/>
+  <text x="550" y="300" text-anchor="middle" font-size="10" font-weight="bold">trades</text>
+  <text x="473" y="322" font-size="8.5"><tspan font-weight="bold">[PK]</tspan> trade_id (UUID)</text>
+  <text x="473" y="338" font-size="8.5"><tspan font-weight="bold">[FK]</tspan> buy_order_id</text>
+  <text x="473" y="354" font-size="8.5"><tspan font-weight="bold">[FK]</tspan> sell_order_id</text>
+  <text x="473" y="370" font-size="8.5"><tspan font-weight="bold">[FK]</tspan> buyer_id</text>
+  <text x="473" y="386" font-size="8.5"><tspan font-weight="bold">[FK]</tspan> seller_id</text>
+  <text x="473" y="402" font-size="8.5"><tspan font-weight="bold">[FK]</tspan> symbol_id</text>
+  <text x="473" y="418" font-size="8.5">price (NUMERIC)</text>
+  <text x="473" y="434" font-size="8.5">quantity (INTEGER)</text>
+  <text x="473" y="450" font-size="8.5">taker_side (BUY / SELL)</text>
+  <text x="473" y="466" font-size="8.5">executed_at (TIMESTAMPTZ)</text>
+
+  <!-- 8. MARKET_EVENTS_WAL -->
+  <rect x="685" y="285" width="170" height="165" fill="#ffffff" stroke="#000000" stroke-width="1.4"/>
+  <rect x="685" y="285" width="170" height="22" fill="#e6e6e6" stroke="#000000" stroke-width="1"/>
+  <text x="770" y="300" text-anchor="middle" font-size="10" font-weight="bold">market_events_wal</text>
+  <text x="693" y="322" font-size="8.5"><tspan font-weight="bold">[PK]</tspan> event_id (BIGSERIAL)</text>
+  <text x="693" y="338" font-size="8.5"><tspan font-weight="bold">[FK]</tspan> symbol_id</text>
+  <text x="693" y="354" font-size="8.5">event_type (PLACED/MATCH/...)</text>
+  <text x="693" y="370" font-size="8.5">payload (JSONB)</text>
+  <text x="693" y="386" font-size="8.5"><tspan font-weight="bold">[UQ]</tspan> sequence_no (BIGINT)</text>
+  <text x="693" y="402" font-size="8.5">created_at (TIMESTAMPTZ)</text>
+  <text x="693" y="432" font-size="7.5" fill="#444444">IDX(symbol_id, sequence_no)</text>
+
+  <!-- Footer Note -->
+  <text x="440" y="546" text-anchor="middle" font-size="8.5" fill="#333333">PK = Primary Key | FK = Foreign Key | UQ = Unique Constraint | Solid lines = Strict FK | Dashed = Account Reference</text>
+</svg>
