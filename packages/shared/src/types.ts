@@ -204,3 +204,66 @@ export * from './types/wal.js';
 export * from './types/engine-lab.js';
 export * from './types/bots.js';
 
+// ─── SEO & Growth Hacking Contracts ───────────────────────
+export type GrowthStage =
+  | 'acquisition_view'
+  | 'activation_interact'
+  | 'activation_auth_open'
+  | 'activation_signup'
+  | 'activation_first_trade'
+  | 'retention_replay';
+
+export interface GrowthEventInput {
+  stage: GrowthStage;
+  path: string;
+  symbol?: string;
+  utmSource?: string;
+  utmMedium?: string;
+  utmCampaign?: string;
+  referrer?: string;
+  sessionId: string;
+  meta?: Record<string, string | number | boolean>;
+}
+
+export interface GrowthEventRecord extends GrowthEventInput {
+  id: string;
+  timestamp: number;
+}
+
+export interface GrowthFunnelSummary {
+  totalSessions: number;
+  stageCounts: Record<GrowthStage, number>;
+  conversionRates: {
+    visitorToInteractPct: number;
+    visitorToSignupPct: number;
+    signupToFirstTradePct: number;
+    visitorToReplayPct: number;
+  };
+  topUtmSources: Array<{
+    source: string;
+    medium: string;
+    sessions: number;
+    signups: number;
+  }>;
+  topLandingPaths: Array<{
+    path: string;
+    views: number;
+  }>;
+  recentEvents: GrowthEventRecord[];
+}
+
+export interface RouteSeoMeta {
+  path: string;
+  title: string;
+  description: string;
+  canonicalUrl: string;
+  robots: string;
+  keywords: string[];
+  ogType: 'website' | 'article';
+  ogUrl: string;
+  ogTitle: string;
+  ogDescription: string;
+  jsonLd: Array<Record<string, unknown>>;
+}
+
+
