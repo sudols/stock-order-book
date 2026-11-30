@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react';
 import { DEFAULT_MARKET_PARAMS, type SupportedSymbol } from '@orderbook/shared';
 import { useStore } from '../store';
 import { formatInstrumentPrice } from '../lib/format';
+import { trackGrowthEvent } from '../lib/growth';
 
 const DISPLAY_SYMBOLS: SupportedSymbol[] = [
 	'TCS',
@@ -19,11 +20,24 @@ const SHORT_COMPANY_LABELS: Record<SupportedSymbol, string> = {
 	TSLA: 'Tesla Inc',
 };
 
-export function SymbolSelector() {
+export function SymbolSelector({
+	onSymbolSelect,
+}: {
+	onSymbolSelect?: (symbol: SupportedSymbol) => void;
+}) {
 	const activeSymbol = useStore((s) => s.activeSymbol);
 	const marketParams = useStore((s) => s.marketParams);
 	const tickers = useStore((s) => s.tickers);
 	const switchSymbol = useStore((s) => s.switchSymbol);
+
+	const selectSymbol = (sym: SupportedSymbol) => {
+		switchSymbol(sym);
+		trackGrowthEvent('activation_interact', {
+			symbol: sym,
+			meta: { action: 'switch_symbol' },
+		});
+		onSymbolSelect?.(sym);
+	};
 
 	const tabRefs = useRef<Partial<Record<SupportedSymbol, HTMLButtonElement | null>>>({});
 
@@ -51,7 +65,7 @@ export function SymbolSelector() {
 		if (nextIdx !== null) {
 			e.preventDefault();
 			const nextSymbol = DISPLAY_SYMBOLS[nextIdx];
-			switchSymbol(nextSymbol);
+			selectSymbol(nextSymbol);
 			tabRefs.current[nextSymbol]?.focus();
 		}
 	};
@@ -103,7 +117,7 @@ export function SymbolSelector() {
 								role="tab"
 								aria-selected={isSelected}
 								tabIndex={isSelected ? 0 : -1}
-								onClick={() => switchSymbol(sym)}
+								onClick={() => selectSymbol(sym)}
 								className="symbol-tab relative flex-none snap-start rounded-t-md border border-border/60 bg-background/80 px-3 py-2 text-left hover:bg-accent/50"
 							>
 								<div className="flex items-center justify-between gap-3">

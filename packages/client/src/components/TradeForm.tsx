@@ -4,6 +4,7 @@ import { DEFAULT_MARKET_PARAMS, type ExecutionFlag } from '@orderbook/shared';
 import { useStore } from '../store';
 import { trpc } from '../trpc';
 import { formatInstrumentPrice, getCurrencySymbol } from '../lib/format';
+import { trackGrowthEvent } from '../lib/growth';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -52,7 +53,18 @@ export function TradeForm() {
 
 	const handleSubmit = async (e: React.FormEvent) => {
 		e.preventDefault();
-		if (!user) return;
+		if (!user) {
+			trackGrowthEvent('activation_auth_open', {
+				symbol: activeSymbol,
+				meta: { trigger: 'trade_form', side },
+			});
+			useStore
+				.getState()
+				.openAuthModal(
+					`Create a free account or sign in to submit ${side.toUpperCase()} orders on ${activeSymbol} and inspect ACID settlement traces.`,
+				);
+			return;
+		}
 
 		setLoading(true);
 		setFeedback(null);
@@ -78,6 +90,10 @@ export function TradeForm() {
 			if ('error' in result && result.error) {
 				setError(result.error);
 			} else if ('success' in result && result.success) {
+				trackGrowthEvent('activation_first_trade', {
+					symbol: activeSymbol,
+					meta: { side, execFlag },
+				});
 				const trades = result.success.trades;
 				const trace = result.success.executionTrace;
 				if (trades.length > 0) {
@@ -244,16 +260,38 @@ export function TradeForm() {
 						</p>
 					)}
 
-					<Button
-						type="submit"
-						disabled={loading || !user || !!activeParams.isHalted}
-						variant={isBuy ? 'default' : 'destructive'}
-						className="w-full"
-					>
-						{loading
-							? 'Placing...'
-							: `${isBuy ? 'Buy' : 'Sell'} ${activeSymbol}`}
-					</Button>
+					{!user ? (
+						<Button
+							type="button"
+							onClick={() => {
+								trackGrowthEvent('activation_auth_open', {
+									symbol: activeSymbol,
+									meta: { trigger: 'trade_form', side },
+								});
+								useStore
+									.getState()
+									.openAuthModal(
+										`Create a free account or sign in to submit ${side.toUpperCase()} orders on ${activeSymbol} and inspect ACID settlement traces.`,
+									);
+							}}
+							disabled={loading || !!activeParams.isHalted}
+							variant={isBuy ? 'default' : 'destructive'}
+							className="w-full"
+						>
+							{`Sign In to ${isBuy ? 'Buy' : 'Sell'} ${activeSymbol}`}
+						</Button>
+					) : (
+						<Button
+							type="submit"
+							disabled={loading || !!activeParams.isHalted}
+							variant={isBuy ? 'default' : 'destructive'}
+							className="w-full"
+						>
+							{loading
+								? 'Placing...'
+								: `${isBuy ? 'Buy' : 'Sell'} ${activeSymbol}`}
+						</Button>
+					)}
 				</form>
 
 				{lastOrderReceiptMs !== null && (

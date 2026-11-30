@@ -236,9 +236,15 @@ I execute **real database and order book inspection tools** to dissect market ph
     setIsLoading(true);
 
     try {
+      const user = useStore.getState().user;
+      if (!user) {
+        throw new Error('Authentication required to use AI Tutor.');
+      }
+      const token = await user.getIdToken();
       const response: AITutorResponse = await trpc.aiTutor.askQuestion.mutate({
         message: text,
         symbol: symbolToUse,
+        token,
       });
 
       const assistantMsg: ChatMessage = {

@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { useStore } from '../store';
 import { API_URL } from '../trpc';
+import { trackGrowthEvent } from '../lib/growth';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 
@@ -83,6 +84,10 @@ export function TimeTravelScrubber() {
 			const events = Array.isArray(data.events) ? data.events : [];
 			const initialOrders = Array.isArray(data.initialOrders) ? data.initialOrders : [];
 			enterPlaybackMode(events, initialOrders);
+			trackGrowthEvent('retention_replay', {
+				symbol: activeSymbol,
+				meta: { eventCount: events.length },
+			});
 		} catch (err: any) {
 			setFetchError(err?.message || 'Failed to load WAL events');
 		} finally {

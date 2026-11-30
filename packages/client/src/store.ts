@@ -82,9 +82,13 @@ function appendPriceHistoryItems(
 }
 
 interface AppState {
-	// ── Auth ───────────────────────────────
+	// ── Auth & PLG Auth Modal ──────────────
 	user: User | null;
 	setUser: (user: User | null) => void;
+	authModalOpen: boolean;
+	authModalReason: string | null;
+	openAuthModal: (reason?: string) => void;
+	closeAuthModal: () => void;
 
 	// ── Multi-Symbol State (FR-04 / S3-04) ─
 	activeSymbol: SupportedSymbol;
@@ -162,9 +166,26 @@ interface AppState {
 }
 
 export const useStore = create<AppState>((set, get) => ({
-	// Auth
+	// Auth & PLG Auth Modal
 	user: null,
-	setUser: (user) => set({ user }),
+	setUser: (user) =>
+		set((state) => ({
+			user,
+			authModalOpen: user ? false : state.authModalOpen,
+			authModalReason: user ? null : state.authModalReason,
+		})),
+	authModalOpen: false,
+	authModalReason: null,
+	openAuthModal: (reason) =>
+		set({
+			authModalOpen: true,
+			authModalReason: reason ?? null,
+		}),
+	closeAuthModal: () =>
+		set({
+			authModalOpen: false,
+			authModalReason: null,
+		}),
 
 	// Multi-Symbol
 	activeSymbol: DEFAULT_SYMBOL,

@@ -22,6 +22,7 @@ import {
 } from '@orderbook/shared';
 import { useStore } from '../store';
 import { trpc } from '../trpc';
+import { trackGrowthEvent } from '../lib/growth';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -109,7 +110,16 @@ export function BotControlPanel() {
   if (!botPanelOpen) return null;
 
   const getToken = async () => {
-    if (!user) throw new Error('Not signed in');
+    if (!user) {
+      trackGrowthEvent('activation_auth_open', {
+        symbol: activeSymbol,
+        meta: { trigger: 'bot_controls' },
+      });
+      useStore
+        .getState()
+        .openAuthModal('Sign in to customize multi-agent bot regimes and market maker parameters.');
+      throw new Error('Sign in required to modify bot simulator controls.');
+    }
     return await user.getIdToken();
   };
 
@@ -352,6 +362,29 @@ export function BotControlPanel() {
 
         {/* Body */}
         <div className="flex-1 space-y-5 overflow-y-auto p-5">
+          {!user && (
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs">
+              <span>
+                Guest preview mode: you can inspect active bot regimes, and sign in to apply changes.
+              </span>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() => {
+                  trackGrowthEvent('activation_auth_open', {
+                    symbol: activeSymbol,
+                    meta: { trigger: 'bot_controls_banner' },
+                  });
+                  useStore
+                    .getState()
+                    .openAuthModal('Sign in to customize multi-agent bot regimes and liquidity parameters.');
+                }}
+              >
+                Sign In to Edit
+              </Button>
+            </div>
+          )}
           {errorMsg && (
             <div className="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive">
               {errorMsg}
