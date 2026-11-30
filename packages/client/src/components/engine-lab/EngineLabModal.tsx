@@ -31,7 +31,6 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Separator } from '@/components/ui/separator';
-import { DataStructureVisualizer } from './DataStructureVisualizer';
 
 const PRICE_INDICES: Array<{ value: PriceIndexType; label: string }> = [
 	{ value: 'RED_BLACK_TREE', label: 'Red-Black Tree' },
@@ -380,58 +379,56 @@ export function EngineLabModal() {
 				if (dialogRef.current) dialogRef.current.returnValue = '';
 				setOpen(false);
 			}}
-			className="m-auto w-[min(96vw,56rem)] max-h-[90vh] overflow-y-auto rounded-xl border bg-background p-0 text-foreground shadow-2xl"
+			className="m-auto h-[min(88dvh,42rem)] w-[min(96vw,56rem)] overflow-hidden rounded-xl border bg-background p-0 text-foreground shadow-2xl"
 		>
-			<div className="sticky top-0 z-10 flex items-center justify-between border-b bg-background px-5 py-3.5">
-				<div className="flex items-center gap-2.5">
-					<FlaskConical className="h-5 w-5 text-primary" />
-					<div>
-						<h1 id={titleId} className="text-base font-semibold tracking-tight">
-							Engine Modifiability & Microstructure Sandbox
-						</h1>
-						<p className="text-xs text-muted-foreground">
-							Hot-swap matching containers, inject synthetic wire/disk latency, and test market rules on {activeSymbol}
-						</p>
+			<div className="flex h-full flex-col">
+				<div className="flex shrink-0 items-center justify-between border-b bg-background px-5 py-3.5">
+					<div className="flex items-center gap-2.5">
+						<FlaskConical className="h-5 w-5 text-primary" />
+						<div>
+							<h1 id={titleId} className="text-base font-semibold tracking-tight">
+								Engine config
+							</h1>
+						</div>
 					</div>
-				</div>
-				<Button
-					type="button"
-					variant="ghost"
-					size="sm"
-					onClick={() => dialogRef.current?.close()}
-					aria-label="Close Engine Lab modal"
-					className="h-8 w-8 p-0"
-				>
-					<X className="h-4 w-4" />
-				</Button>
-			</div>
-
-			{/* Tab Switcher */}
-			<div className="flex flex-wrap gap-1 border-b bg-muted/30 px-5 py-2">
-				{(
-					[
-						{ id: 'structures', label: 'Data Structures', icon: Cpu },
-						{ id: 'latency', label: 'Latency & Speed Bump', icon: Gauge },
-						{ id: 'microstructure', label: 'Microstructure & Tick', icon: Sliders },
-						{ id: 'feed', label: 'Feed & Window', icon: Activity },
-						{ id: 'scenarios', label: 'Lab Scenarios', icon: Zap },
-					] as const
-				).map(({ id, label, icon: Icon }) => (
 					<Button
-						key={id}
 						type="button"
+						variant="ghost"
 						size="sm"
-						variant={activeTab === id ? 'default' : 'ghost'}
-						onClick={() => setActiveTab(id)}
-						className="h-8 gap-1.5 text-xs"
+						onClick={() => dialogRef.current?.close()}
+						aria-label="Close Engine Lab modal"
+						className="h-8 w-8 p-0"
 					>
-						<Icon className="h-3.5 w-3.5" />
-						{label}
+						<X className="h-4 w-4" />
 					</Button>
-				))}
-			</div>
+				</div>
 
-			<div className="space-y-4 p-5">
+				{/* Tab Switcher */}
+				<div className="flex shrink-0 flex-wrap gap-1 border-b bg-muted/30 px-5 py-2">
+					{(
+						[
+							{ id: 'structures', label: 'Data Structures', icon: Cpu },
+							{ id: 'latency', label: 'Latency & Speed Bump', icon: Gauge },
+							{ id: 'microstructure', label: 'Microstructure & Tick', icon: Sliders },
+							{ id: 'feed', label: 'Feed & Window', icon: Activity },
+							{ id: 'scenarios', label: 'Lab Scenarios', icon: Zap },
+						] as const
+					).map(({ id, label, icon: Icon }) => (
+						<Button
+							key={id}
+							type="button"
+							size="sm"
+							variant={activeTab === id ? 'default' : 'ghost'}
+							onClick={() => setActiveTab(id)}
+							className="h-8 gap-1.5 text-xs"
+						>
+							<Icon className="h-3.5 w-3.5" />
+							{label}
+						</Button>
+					))}
+				</div>
+
+				<div className="min-h-0 flex-1 space-y-4 overflow-y-auto p-5">
 				{statusMsg && (
 					<div className="rounded-md border border-emerald-500/40 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-800 dark:text-emerald-200">
 						{statusMsg}
@@ -495,10 +492,6 @@ export function EngineLabModal() {
 								Benchmark 5,000 Orders
 							</Button>
 						</div>
-
-						<DataStructureVisualizer
-							config={{ priceIndex, intraPriceQueue: intraQueue }}
-						/>
 
 						{hotSwapReports.length > 0 && (
 							<div className="rounded-md border bg-muted/20 p-3 text-xs">
@@ -1099,6 +1092,7 @@ export function EngineLabModal() {
 						)}
 					</div>
 				)}
+				</div>
 			</div>
 		</dialog>
 	);

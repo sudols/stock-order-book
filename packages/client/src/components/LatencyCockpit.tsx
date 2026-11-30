@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { Activity, Cpu, Database, Wifi } from 'lucide-react';
+import { Activity } from 'lucide-react';
 import {
 	Bar,
 	BarChart,
@@ -109,7 +109,7 @@ export function LatencyCockpit() {
 					<div className="flex items-center gap-2">
 						<Activity className="h-4 w-4 text-primary" />
 						<CardTitle className="text-sm font-semibold">
-							Dual-Engine Latency Cockpit
+							Backend Latency
 						</CardTitle>
 					</div>
 					<Badge variant="outline" className="font-mono text-[11px] tabular-nums">
@@ -118,47 +118,6 @@ export function LatencyCockpit() {
 				</div>
 			</CardHeader>
 			<CardContent className="space-y-3">
-				<div className="grid grid-cols-3 gap-2">
-					<div className="rounded-md border bg-emerald-500/5 p-2">
-						<div className="flex items-center gap-1 text-[11px] text-muted-foreground">
-							<Cpu className="h-3 w-3 text-emerald-600" />
-							<span>RAM Match</span>
-						</div>
-						<div className="mt-1 font-mono text-sm font-semibold tabular-nums text-emerald-600">
-							{stats.avgMatchUs.toFixed(2)} µs
-						</div>
-						<div className="font-mono text-[10px] text-muted-foreground tabular-nums">
-							Last: {stats.lastMatchUs.toFixed(2)} µs
-						</div>
-					</div>
-
-					<div className="rounded-md border bg-amber-500/5 p-2">
-						<div className="flex items-center gap-1 text-[11px] text-muted-foreground">
-							<Database className="h-3 w-3 text-amber-600" />
-							<span>DB Commit</span>
-						</div>
-						<div className="mt-1 font-mono text-sm font-semibold tabular-nums text-amber-600">
-							{stats.avgDbMs.toFixed(2)} ms
-						</div>
-						<div className="font-mono text-[10px] text-muted-foreground tabular-nums">
-							Last: {stats.lastDbMs.toFixed(2)} ms
-						</div>
-					</div>
-
-					<div className="rounded-md border bg-blue-500/5 p-2">
-						<div className="flex items-center gap-1 text-[11px] text-muted-foreground">
-							<Wifi className="h-3 w-3 text-blue-600" />
-							<span>WS Transit</span>
-						</div>
-						<div className="mt-1 font-mono text-sm font-semibold tabular-nums text-blue-600">
-							{stats.avgNetMs.toFixed(2)} ms
-						</div>
-						<div className="font-mono text-[10px] text-muted-foreground tabular-nums">
-							Last: {stats.lastNetMs.toFixed(2)} ms
-						</div>
-					</div>
-				</div>
-
 				<div className="rounded-md border bg-muted/20 p-2">
 					<div className="mb-1 flex items-center justify-between text-[11px] text-muted-foreground">
 						<span>Log₁₀ Latency Contrast (µs scale)</span>
