@@ -5,6 +5,12 @@ const SESSION_KEY = 'gb_growth_session_id';
 const UTM_KEY = 'gb_growth_utm';
 const FIRST_TRADE_KEY = 'gb_growth_first_trade_tracked';
 
+declare global {
+  interface Window {
+    gtag?: (...args: unknown[]) => void;
+  }
+}
+
 interface StoredUtm {
   utmSource?: string;
   utmMedium?: string;
@@ -91,6 +97,21 @@ export function trackGrowthEvent(
   };
 
   const url = `${API_URL}/api/growth/event`;
+  try {
+    if (typeof window.gtag === 'function') {
+      window.gtag('event', stage, {
+        page_path: payload.path,
+        ...(payload.symbol ? { symbol: payload.symbol } : {}),
+        ...(payload.utmSource ? { utm_source: payload.utmSource } : {}),
+        ...(payload.utmMedium ? { utm_medium: payload.utmMedium } : {}),
+        ...(payload.utmCampaign ? { utm_campaign: payload.utmCampaign } : {}),
+        ...(payload.meta ? payload.meta : {}),
+      });
+    }
+  } catch {
+    // Non-blocking analytics failure should never affect trading UX
+  }
+
   try {
     fetch(url, {
       method: 'POST',
