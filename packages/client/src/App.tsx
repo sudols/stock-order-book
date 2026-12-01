@@ -280,7 +280,7 @@ export default function App() {
 							</Button>
 							{isAdmin && (
 								<Button asChild variant={isGrowthRoute ? 'secondary' : 'ghost'} size="sm">
-									<Link to="/growth">Growth &amp; SEO</Link>
+									<Link to="/growth">Admin</Link>
 								</Button>
 							)}
 						</nav>
@@ -373,7 +373,7 @@ export default function App() {
 					</Button>
 					{isAdmin && (
 						<Button asChild variant={isGrowthRoute ? 'secondary' : 'ghost'} size="sm">
-							<Link to="/growth">Growth &amp; SEO</Link>
+							<Link to="/growth">Admin</Link>
 						</Button>
 					)}
 				</nav>

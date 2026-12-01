@@ -100,13 +100,13 @@ export default function GrowthDashboard() {
         <div className="space-y-1">
           <div className="flex items-center gap-2 text-xs font-medium uppercase tracking-wider text-muted-foreground">
             <BarChart3 className="h-4 w-4" aria-hidden="true" />
-            <span>Growth Hacking &amp; Technical SEO Telemetry</span>
+            <span>Admin</span>
           </div>
           <h1 className="text-2xl font-bold tracking-tight">
-            SEO &amp; AARRR Funnel Inspector
+            Statistics
           </h1>
           <p className="text-xs text-muted-foreground">
-            Live acquisition, activation, retention, and Schema.org metadata audit for Glass-Box.
+            Site traffic, user funnel metrics, and route metadata.
           </p>
         </div>
 
@@ -306,15 +306,10 @@ export default function GrowthDashboard() {
       <Card>
         <CardHeader className="space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <CardTitle className="text-base flex items-center gap-2">
-                <SearchCheck className="h-4 w-4 text-emerald-500" aria-hidden="true" />
-                Live Route SEO &amp; Schema.org JSON-LD Audit
-              </CardTitle>
-              <CardDescription className="text-xs">
-                Inspect dynamically resolved meta tags, canonical URLs, and structured data per route.
-              </CardDescription>
-            </div>
+            <CardTitle className="text-base flex items-center gap-2">
+              <SearchCheck className="h-4 w-4 text-emerald-500" aria-hidden="true" />
+              JSON-LD Preview
+            </CardTitle>
             <div className="flex items-center gap-2">
               <label htmlFor="seo-route-select" className="text-xs text-muted-foreground">
                 Inspect Route:
