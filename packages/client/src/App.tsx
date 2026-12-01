@@ -2,12 +2,10 @@ import { Suspense, lazy, useEffect } from 'react';
 import { onAuthStateChanged, signOut } from 'firebase/auth';
 import { Link, Route, Routes, useLocation, useNavigate, useParams } from 'react-router-dom';
 import {
-	DEFAULT_MARKET_PARAMS,
-	LEARN_ARTICLES,
 	SUPPORTED_SYMBOLS,
 	type SupportedSymbol,
 } from '@orderbook/shared';
-import { auth } from './firebase';
+import { auth, resolveIsAdminUser } from './firebase';
 import { useStore } from './store';
 import { trpc } from './trpc';
 import { resolveClientRouteSeo } from './lib/seo';
@@ -23,6 +21,7 @@ import { TimeTravelScrubber } from './components/TimeTravelScrubber';
 import { LatencyCockpit } from './components/LatencyCockpit';
 import { EngineLabModal } from './components/engine-lab/EngineLabModal';
 import { BotControlPanel } from './components/BotControlPanel';
+import { AdminGrowthGate } from './components/growth/AdminGrowthGate';
 import { Alert, AlertDescription } from '@/components/ui/alert';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -41,7 +40,6 @@ function MarketSimulatorPage() {
 
 	const user = useStore((s) => s.user);
 	const activeSymbol = useStore((s) => s.activeSymbol);
-	const marketParams = useStore((s) => s.marketParams);
 	const switchSymbol = useStore((s) => s.switchSymbol);
 	const error = useStore((s) => s.error);
 	const setError = useStore((s) => s.setError);
@@ -78,10 +76,6 @@ function MarketSimulatorPage() {
 		);
 	}
 
-	const activeParams =
-		marketParams[activeSymbol] ?? DEFAULT_MARKET_PARAMS[activeSymbol];
-	const companyName = activeParams.companyName || activeSymbol;
-
 	return (
 		<>
 			{/* Multi-Symbol Instrument Selector (FR-04 / S3-04) */}
@@ -95,36 +89,28 @@ function MarketSimulatorPage() {
 				aria-label="Instrument Overview"
 				className="border-b bg-muted/20"
 			>
-				<div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3">
-					<div className="space-y-0.5">
-						<h1 className="text-lg font-bold tracking-tight sm:text-xl">
-							{activeSymbol} Live Order Book — {companyName}
-						</h1>
+				<div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-2">
+					{!user ? (
 						<p className="text-xs text-muted-foreground">
-							Real-time Price-Time Priority depth, Order Book Imbalance (OBI), and deterministic L3 WAL replay.
-							{!user && (
-								<>
-									{' '}
-									<button
-										type="button"
-										onClick={() => {
-											trackGrowthEvent('activation_auth_open', {
-												symbol: activeSymbol,
-												meta: { trigger: 'hero_banner' },
-											});
-											openAuthModal(
-												'Sign up free to place limit orders, inspect ACID settlement traces, and unlock the AI Tutor.',
-											);
-										}}
-										className="font-medium text-foreground underline underline-offset-2 hover:opacity-80"
-									>
-										Sign in free to trade &amp; unlock AI Tutor
-									</button>
-									.
-								</>
-							)}
+							<button
+								type="button"
+								onClick={() => {
+									trackGrowthEvent('activation_auth_open', {
+										symbol: activeSymbol,
+										meta: { trigger: 'hero_banner' },
+									});
+									openAuthModal(
+										'Sign up free to place limit orders, inspect ACID settlement traces, and unlock the AI Tutor.',
+									);
+								}}
+								className="font-medium text-foreground underline underline-offset-2 hover:opacity-80"
+							>
+								Sign in free to trade &amp; unlock AI Tutor
+							</button>
 						</p>
-					</div>
+					) : (
+						<span />
+					)}
 					<div className="flex items-center gap-2 text-xs">
 						<Button asChild variant="ghost" size="sm">
 							<Link to="/learn/order-book-imbalance">How OBI Works →</Link>
@@ -170,7 +156,9 @@ function MarketSimulatorPage() {
 export default function App() {
 	const location = useLocation();
 	const user = useStore((s) => s.user);
+	const isAdmin = useStore((s) => s.isAdmin);
 	const setUser = useStore((s) => s.setUser);
+	const setAuthReady = useStore((s) => s.setAuthReady);
 	const setPortfolio = useStore((s) => s.setPortfolio);
 	const setMarketParams = useStore((s) => s.setMarketParams);
 	const setTickers = useStore((s) => s.setTickers);
@@ -184,12 +172,22 @@ export default function App() {
 	const seo = resolveClientRouteSeo(location.pathname, marketParams);
 
 	useEffect(() => {
-		if (!auth) return;
-		const unsub = onAuthStateChanged(auth, (fbUser) => {
-			setUser(fbUser);
+		if (!auth) {
+			setAuthReady(true);
+			return;
+		}
+		const unsub = onAuthStateChanged(auth, async (fbUser) => {
+			if (!fbUser) {
+				setUser(null, false);
+				setAuthReady(true);
+				return;
+			}
+			const adminClaim = await resolveIsAdminUser(fbUser);
+			setUser(fbUser, adminClaim);
+			setAuthReady(true);
 		});
 		return unsub;
-	}, [setUser]);
+	}, [setUser, setAuthReady]);
 
 	useEffect(() => {
 		connectSocket();
@@ -280,9 +278,11 @@ export default function App() {
 							<Button asChild variant={isLearnRoute ? 'secondary' : 'ghost'} size="sm">
 								<Link to="/learn">Learn</Link>
 							</Button>
-							<Button asChild variant={isGrowthRoute ? 'secondary' : 'ghost'} size="sm">
-								<Link to="/growth">Growth &amp; SEO</Link>
-							</Button>
+							{isAdmin && (
+								<Button asChild variant={isGrowthRoute ? 'secondary' : 'ghost'} size="sm">
+									<Link to="/growth">Growth &amp; SEO</Link>
+								</Button>
+							)}
 						</nav>
 					</div>
 
@@ -371,9 +371,11 @@ export default function App() {
 					<Button asChild variant={isLearnRoute ? 'secondary' : 'ghost'} size="sm">
 						<Link to="/learn">Learn</Link>
 					</Button>
-					<Button asChild variant={isGrowthRoute ? 'secondary' : 'ghost'} size="sm">
-						<Link to="/growth">Growth &amp; SEO</Link>
-					</Button>
+					{isAdmin && (
+						<Button asChild variant={isGrowthRoute ? 'secondary' : 'ghost'} size="sm">
+							<Link to="/growth">Growth &amp; SEO</Link>
+						</Button>
+					)}
 				</nav>
 			</header>
 
@@ -390,7 +392,14 @@ export default function App() {
 						<Route path="/market/:symbol" element={<MarketSimulatorPage />} />
 						<Route path="/learn" element={<LearnHub />} />
 						<Route path="/learn/:slug" element={<LearnArticle />} />
-						<Route path="/growth" element={<GrowthDashboard />} />
+						<Route
+							path="/growth"
+							element={
+								<AdminGrowthGate>
+									<GrowthDashboard />
+								</AdminGrowthGate>
+							}
+						/>
 						<Route
 							path="*"
 							element={
@@ -416,7 +425,7 @@ export default function App() {
 			</main>
 
 			<footer className="border-t bg-muted/20">
-				<div className="mx-auto grid max-w-6xl grid-cols-1 gap-6 px-4 py-8 text-xs text-muted-foreground sm:grid-cols-3">
+				<div className="mx-auto grid max-w-6xl grid-cols-1 gap-6 px-4 py-8 text-xs text-muted-foreground sm:grid-cols-2">
 					<div className="space-y-2">
 						<p className="font-semibold text-foreground">Glass-Box Order Book Simulator</p>
 						<p className="leading-relaxed">
@@ -426,7 +435,7 @@ export default function App() {
 					</div>
 
 					<div className="space-y-2">
-						<p className="font-semibold text-foreground">Live Market Books</p>
+						<p className="font-semibold text-foreground">Markets</p>
 						<ul className="flex flex-wrap gap-x-3 gap-y-1">
 							{SUPPORTED_SYMBOLS.map((sym) => (
 								<li key={sym}>
@@ -435,40 +444,6 @@ export default function App() {
 									</Link>
 								</li>
 							))}
-						</ul>
-					</div>
-
-					<div className="space-y-2">
-						<p className="font-semibold text-foreground">Knowledge Hub &amp; SEO</p>
-						<ul className="space-y-1">
-							{LEARN_ARTICLES.slice(0, 3).map((article) => (
-								<li key={article.slug}>
-									<Link to={`/learn/${article.slug}`} className="hover:text-foreground hover:underline">
-										{article.shortTitle}
-									</Link>
-								</li>
-							))}
-							<li className="pt-1 flex items-center gap-3">
-								<Link to="/learn" className="font-medium text-foreground hover:underline">
-									All Guides
-								</Link>
-								<a
-									href="/sitemap.xml"
-									target="_blank"
-									rel="noreferrer"
-									className="hover:text-foreground hover:underline"
-								>
-									sitemap.xml
-								</a>
-								<a
-									href="/robots.txt"
-									target="_blank"
-									rel="noreferrer"
-									className="hover:text-foreground hover:underline"
-								>
-									robots.txt
-								</a>
-							</li>
 						</ul>
 					</div>
 				</div>

@@ -17,7 +17,13 @@ import { ledgerService } from './services/ledger.js';
 import { initializeAITutorService } from './services/ai-tutor.js';
 import { walRecoveryService } from './services/wal-recovery.js';
 import { MarketFeedBroadcaster } from './services/market-feed-broadcaster.js';
-import { verifyFirebaseToken } from './middleware/auth.js';
+import {
+  AuthError,
+  extractBearerToken,
+  verifyFirebaseAdminToken,
+  verifyFirebaseSession,
+  verifyFirebaseToken,
+} from './middleware/auth.js';
 import { growthAnalyticsService } from './services/growth-analytics.js';
 import {
   generateRobotsTxt,
@@ -395,8 +401,40 @@ app.post('/api/growth/event', (req, res) => {
   }
 });
 
-app.get('/api/growth/summary', (_req, res) => {
-  res.status(200).json(growthAnalyticsService.getSummary());
+app.get('/api/auth/session', async (req, res) => {
+  const token = extractBearerToken(req.headers.authorization);
+  if (!token) {
+    return res.status(401).json({ authenticated: false, isAdmin: false });
+  }
+
+  try {
+    const session = await verifyFirebaseSession(token);
+    return res.status(200).json({
+      authenticated: true,
+      uid: session.uid,
+      email: session.email ?? null,
+      isAdmin: session.isAdmin,
+    });
+  } catch {
+    return res.status(401).json({ authenticated: false, isAdmin: false });
+  }
+});
+
+app.get('/api/growth/summary', async (req, res) => {
+  const token = extractBearerToken(req.headers.authorization);
+  if (!token) {
+    return res.status(401).json({ success: false, error: 'Unauthorized: Bearer token required' });
+  }
+
+  try {
+    await verifyFirebaseAdminToken(token);
+    return res.status(200).json(growthAnalyticsService.getSummary());
+  } catch (err: any) {
+    if (err instanceof AuthError) {
+      return res.status(err.statusCode).json({ success: false, error: err.message });
+    }
+    return res.status(401).json({ success: false, error: 'Unauthorized' });
+  }
 });
 
 // ── Optional Built Client SPA Serving with Crawler Meta Injection ──

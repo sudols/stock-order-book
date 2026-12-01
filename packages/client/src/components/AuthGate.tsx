@@ -5,7 +5,7 @@ import {
 } from 'firebase/auth';
 import { Turnstile } from '@marsidev/react-turnstile';
 import { X } from 'lucide-react';
-import { auth } from '../firebase';
+import { auth, resolveIsAdminUser } from '../firebase';
 import { useStore } from '../store';
 import { API_URL } from '../trpc';
 import { trackGrowthEvent } from '../lib/growth';
@@ -29,6 +29,7 @@ export function AuthGate({ mode = 'page' }: AuthGateProps) {
 	const setUser = useStore((s) => s.setUser);
 	const authModalOpen = useStore((s) => s.authModalOpen);
 	const authModalReason = useStore((s) => s.authModalReason);
+	const authModalMode = useStore((s) => s.authModalMode);
 	const closeAuthModal = useStore((s) => s.closeAuthModal);
 
 	const [email, setEmail] = useState('');
@@ -52,13 +53,14 @@ export function AuthGate({ mode = 'page' }: AuthGateProps) {
 
 		if (authModalOpen) {
 			setError(null);
+			setIsSignUp(authModalMode === 'signup');
 			if (!dialog.open) {
 				dialog.showModal();
 			}
 		} else if (dialog.open) {
 			dialog.close();
 		}
-	}, [isModal, authModalOpen]);
+	}, [isModal, authModalOpen, authModalMode]);
 
 	useEffect(() => {
 		if (!isModal) return;
@@ -143,7 +145,9 @@ export function AuthGate({ mode = 'page' }: AuthGateProps) {
 				});
 			}
 
-			setUser(cred.user);
+			const isAdmin = await resolveIsAdminUser(cred.user, true);
+
+			setUser(cred.user, isAdmin);
 			if (isModal) {
 				closeAuthModal();
 			}

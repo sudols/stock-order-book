@@ -84,10 +84,14 @@ function appendPriceHistoryItems(
 interface AppState {
 	// ── Auth & PLG Auth Modal ──────────────
 	user: User | null;
-	setUser: (user: User | null) => void;
+	isAdmin: boolean;
+	authReady: boolean;
+	setUser: (user: User | null, isAdmin?: boolean) => void;
+	setAuthReady: (ready: boolean) => void;
 	authModalOpen: boolean;
 	authModalReason: string | null;
-	openAuthModal: (reason?: string) => void;
+	authModalMode: 'signin' | 'signup';
+	openAuthModal: (reason?: string, mode?: 'signin' | 'signup') => void;
 	closeAuthModal: () => void;
 
 	// ── Multi-Symbol State (FR-04 / S3-04) ─
@@ -168,18 +172,24 @@ interface AppState {
 export const useStore = create<AppState>((set, get) => ({
 	// Auth & PLG Auth Modal
 	user: null,
-	setUser: (user) =>
+	isAdmin: false,
+	authReady: false,
+	setUser: (user, isAdmin = false) =>
 		set((state) => ({
 			user,
+			isAdmin: user ? Boolean(isAdmin) : false,
 			authModalOpen: user ? false : state.authModalOpen,
 			authModalReason: user ? null : state.authModalReason,
 		})),
+	setAuthReady: (authReady) => set({ authReady }),
 	authModalOpen: false,
 	authModalReason: null,
-	openAuthModal: (reason) =>
+	authModalMode: 'signup',
+	openAuthModal: (reason, mode = 'signup') =>
 		set({
 			authModalOpen: true,
 			authModalReason: reason ?? null,
+			authModalMode: mode,
 		}),
 	closeAuthModal: () =>
 		set({

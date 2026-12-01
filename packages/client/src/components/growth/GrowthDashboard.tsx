@@ -32,6 +32,7 @@ const AUDIT_ROUTES = [
 ];
 
 export default function GrowthDashboard() {
+  const user = useStore((s) => s.user);
   const marketParams = useStore((s) => s.marketParams);
   const [summary, setSummary] = useState<GrowthFunnelSummary | null>(null);
   const [loading, setLoading] = useState(true);
@@ -42,11 +43,25 @@ export default function GrowthDashboard() {
   const [seoAuditError, setSeoAuditError] = useState<string | null>(null);
 
   const fetchSummary = useCallback(async () => {
+    if (!user) {
+      setLoading(false);
+      setError('Administrator sign-in is required to load growth telemetry.');
+      return;
+    }
+
     setLoading(true);
     setError(null);
     try {
-      const res = await fetch(`${API_URL}/api/growth/summary`);
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const token = await user.getIdToken();
+      const res = await fetch(`${API_URL}/api/growth/summary`, {
+        headers: {
+          Authorization: `Bearer ${token}`,
+        },
+      });
+      if (!res.ok) {
+        const body = await res.json().catch(() => null);
+        throw new Error(body?.error || `HTTP ${res.status}`);
+      }
       const data = (await res.json()) as GrowthFunnelSummary;
       setSummary(data);
     } catch (err: any) {
@@ -54,7 +69,7 @@ export default function GrowthDashboard() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [user]);
 
   const fetchRouteSeo = useCallback(async (routePath: string) => {
     setSeoAuditError(null);

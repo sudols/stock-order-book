@@ -11,6 +11,7 @@ import { createAppRouter } from '../routers/app.js';
 import { OrderBook } from '../orderbook.js';
 import { PortfolioManager } from '../portfolio-manager.js';
 import { MatchingEngine } from '../matching-engine.js';
+import { extractBearerToken, isAdminClaims } from '../middleware/auth.js';
 
 describe('SEO & Growth Hacking Services', () => {
   describe('Technical SEO & Programmatic Route Metadata', () => {
@@ -179,6 +180,26 @@ describe('SEO & Growth Hacking Services', () => {
       await expect(
         caller.aiTutor.askQuestion({ message: 'Why did TCS move?', symbol: 'TCS' }),
       ).rejects.toThrow(/Unauthorized/i);
+    });
+  });
+
+  describe('Admin Auth Gating for Growth & SEO', () => {
+    it('extracts bearer tokens from Authorization headers', () => {
+      expect(extractBearerToken('Bearer abc.def.ghi')).toBe('abc.def.ghi');
+      expect(extractBearerToken('bearer   xyz123  ')).toBe('xyz123');
+      expect(extractBearerToken(undefined)).toBeNull();
+      expect(extractBearerToken('Basic dXNlcjpwYXNz')).toBeNull();
+      expect(extractBearerToken('Bearer ')).toBeNull();
+    });
+
+    it('grants admin access only for admin custom claims, ADMIN role, or ADMIN_EMAILS', () => {
+      expect(isAdminClaims({ admin: true }, '')).toBe(true);
+      expect(isAdminClaims({ role: 'ADMIN' }, '')).toBe(true);
+      expect(isAdminClaims({ email: 'admin@glassbox.dev' }, undefined)).toBe(true);
+      expect(isAdminClaims({ email: 'Boss@Example.com' }, 'ops@example.com, boss@example.com')).toBe(true);
+      expect(isAdminClaims({ admin: false, role: 'STUDENT', email: 'student@example.com' }, 'boss@example.com')).toBe(false);
+      expect(isAdminClaims({ email: 'normaluser@gmail.com' }, undefined)).toBe(false);
+      expect(isAdminClaims({}, '')).toBe(false);
     });
   });
 });
