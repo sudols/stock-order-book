@@ -1,0 +1,2333 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Glass-Box — CSET488 Growth Hacking Presentation (Cobalt Monograph)</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Hanken+Grotesk:wght@400;500;600;700&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;1,6..72,400&display=swap" rel="stylesheet">
+    <style>
+        /* ===========================================
+           THEME TOKENS — COBALT GRID MONOGRAPH
+           Strictly two-color risograph system: cream + cobalt
+           =========================================== */
+        :root {
+            --stage-bg: #171922;
+            --slide-bg: #F0EBDE;
+            --paper: #F0EBDE;
+            --paper-2: #E6E0CE;
+            --ink: #1F2BE0;
+            --ink-soft: #434EDB;
+            --ink-faint: rgba(31, 43, 224, 0.18);
+            --grid-line: rgba(31, 43, 224, 0.10);
+
+            --font-display: 'Newsreader', Georgia, serif;
+            --font-body: 'Hanken Grotesk', sans-serif;
+            --font-mono: 'DM Mono', ui-monospace, monospace;
+
+            --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
+            --duration-normal: 0.65s;
+        }
+
+        /* ===========================================
+           RESET & ROOT SCALE
+           =========================================== */
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        html {
+            font-size: 16px;
+        }
+
+        /* ===========================================
+           FIXED 16:9 STAGE: MANDATORY BASE STYLES
+           Include this ENTIRE file in every presentation.
+           Slides are authored at 1920×1080 and scaled as a whole.
+           =========================================== */
+
+        /* 1. Lock the browser viewport */
+        html,
+        body {
+            width: 100%;
+            height: 100%;
+            margin: 0;
+            overflow: hidden;
+            background: var(--stage-bg, #000);
+        }
+
+        /* 2. Full-window deck viewport */
+        .deck-viewport {
+            position: fixed;
+            inset: 0;
+            overflow: hidden;
+            background: var(--stage-bg, #000);
+        }
+
+        /* 3. Fixed 16:9 design canvas.
+           JavaScript sets transform: translate(...) scale(...). */
+        .deck-stage {
+            position: absolute;
+            left: 0;
+            top: 0;
+            width: 1920px;
+            height: 1080px;
+            overflow: hidden;
+            transform-origin: 0 0;
+            background: var(--slide-bg, #fff);
+        }
+
+        /* 4. Slides stack inside the fixed stage.
+           Content must be laid out at 1920×1080, not reflowed per device. */
+        .slide {
+            position: absolute;
+            inset: 0;
+            width: 1920px;
+            height: 1080px;
+            overflow: hidden;
+            display: block;
+            visibility: hidden;
+            opacity: 0;
+            pointer-events: none;
+            background: var(--slide-bg, #fff);
+        }
+
+        .slide.active,
+        .slide.visible {
+            visibility: visible;
+            opacity: 1;
+            pointer-events: auto;
+            z-index: 1;
+        }
+
+        /* 5. Keep media inside authored slide bounds */
+        img,
+        video,
+        canvas,
+        svg {
+            max-width: 100%;
+            max-height: 100%;
+        }
+
+        /* 6. Presentation chrome stays outside the slide design system */
+        .deck-controls {
+            position: fixed;
+            left: 50%;
+            bottom: 22px;
+            transform: translateX(-50%);
+            z-index: 1000;
+        }
+
+        /* 7. Print one fixed-size slide per page */
+        @media print {
+            html,
+            body {
+                width: 1920px;
+                height: auto;
+                overflow: visible;
+                background: #fff;
+            }
+
+            .deck-viewport {
+                position: static;
+                overflow: visible;
+                background: #fff;
+            }
+
+            .deck-stage {
+                position: static;
+                width: auto;
+                height: auto;
+                transform: none !important;
+                background: none;
+            }
+
+            .slide {
+                position: relative;
+                display: block !important;
+                visibility: visible !important;
+                opacity: 1 !important;
+                pointer-events: auto !important;
+                width: 1920px;
+                height: 1080px;
+                break-after: page;
+                page-break-after: always;
+            }
+
+            .slide:last-child {
+                break-after: auto;
+                page-break-after: auto;
+            }
+
+            .deck-controls {
+                display: none !important;
+            }
+        }
+
+        /* 8. Reduced motion */
+        @media (prefers-reduced-motion: reduce) {
+            *,
+            *::before,
+            *::after {
+                animation-duration: 0.01ms !important;
+                transition-duration: 0.2s !important;
+            }
+        }
+
+        /* ===========================================
+           COBALT GRID PERMANENT CANVAS & HAIRLINE FRAME
+           =========================================== */
+        .slide {
+            background: var(--paper);
+            color: var(--ink);
+            font-family: var(--font-body);
+            line-height: 1.5;
+        }
+
+        /* Permanent 10%-opacity graph-paper grid behind every slide */
+        .slide::before {
+            content: '';
+            position: absolute;
+            inset: 0;
+            background-image:
+                linear-gradient(to right, var(--grid-line) 1px, transparent 1px),
+                linear-gradient(to bottom, var(--grid-line) 1px, transparent 1px);
+            background-size: 40px 40px;
+            pointer-events: none;
+            z-index: 0;
+        }
+
+        .frame-shell {
+            position: relative;
+            z-index: 1;
+            width: 100%;
+            height: 100%;
+            padding: 30px 76px 66px;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .hairline-box {
+            flex: 1;
+            border-top: 1.5px solid var(--ink);
+            border-bottom: 1.5px solid var(--ink);
+            display: grid;
+            grid-template-rows: auto 1fr 44px;
+            gap: 20px;
+            min-block-size: 0;
+        }
+
+        /* Shared interior topbar (Slides 2–8) */
+        .topbar {
+            display: flex;
+            align-items: flex-end;
+            justify-content: space-between;
+            gap: 32px;
+            padding: 16px 0 16px;
+            border-bottom: 1.5px solid var(--ink);
+        }
+
+        .topbar-left {
+            min-inline-size: 0;
+        }
+
+        .micro-kicker {
+            font-family: var(--font-body);
+            font-size: 0.875rem;
+            font-weight: 600;
+            letter-spacing: 0.16em;
+            text-transform: uppercase;
+            color: var(--ink-soft);
+            margin-bottom: 6px;
+        }
+
+        .slide-headline {
+            font-family: var(--font-display);
+            font-size: 3.375rem;
+            font-weight: 400;
+            line-height: 1.12;
+            letter-spacing: -0.005em;
+            color: var(--ink);
+            text-wrap: balance;
+        }
+
+        .slide-headline em {
+            font-style: italic;
+        }
+
+        .slide-subtitle {
+            margin-top: 6px;
+            font-family: var(--font-body);
+            font-size: 1.1875rem;
+            font-weight: 400;
+            line-height: 1.52;
+            color: var(--ink);
+            text-wrap: pretty;
+        }
+
+        .topbar-right {
+            display: flex;
+            flex-direction: column;
+            align-items: flex-end;
+            gap: 10px;
+            flex-shrink: 0;
+        }
+
+        .mono-lab-tag {
+            font-family: var(--font-mono);
+            font-size: 0.9375rem;
+            font-weight: 400;
+            letter-spacing: 0.06em;
+            text-transform: uppercase;
+            color: var(--paper);
+            background: var(--ink);
+            padding: 8px 16px;
+        }
+
+        .mono-lab-outline {
+            font-family: var(--font-mono);
+            font-size: 0.875rem;
+            letter-spacing: 0.06em;
+            color: var(--ink);
+            border: 1.5px solid var(--ink);
+            background: var(--paper);
+            padding: 8px 14px;
+        }
+
+        /* Shared bottom chrome above bottom hairline */
+        .bottombar {
+            border-top: 1px solid var(--ink-faint);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            font-family: var(--font-mono);
+            font-size: 0.875rem;
+            letter-spacing: 0.04em;
+            color: var(--ink-soft);
+        }
+
+        .page-num {
+            color: var(--ink);
+            font-weight: 500;
+        }
+
+        /* Shared structural section header inside panels */
+        .section-head {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 16px;
+            padding-bottom: 10px;
+            border-bottom: 1.5px solid var(--ink);
+            margin-bottom: 12px;
+        }
+
+        .section-label {
+            font-family: var(--font-body);
+            font-size: 0.9375rem;
+            font-weight: 600;
+            letter-spacing: 0.16em;
+            text-transform: uppercase;
+            color: var(--ink);
+        }
+
+        .section-code {
+            font-family: var(--font-mono);
+            font-size: 0.875rem;
+            letter-spacing: 0.05em;
+            color: var(--ink-soft);
+        }
+
+        .inline-mono {
+            font-family: var(--font-mono);
+            font-size: 0.92em;
+            letter-spacing: 0.02em;
+        }
+
+        /* ===========================================
+           SLIDE 1: COVER / TITLE MONOGRAPH
+           =========================================== */
+        .cover-box {
+            grid-template-rows: 68px 1fr 276px 44px;
+            gap: 16px;
+        }
+
+        .cover-topbar {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            border-bottom: 1.5px solid var(--ink);
+            font-family: var(--font-mono);
+            font-size: 1rem;
+            letter-spacing: 0.06em;
+            text-transform: uppercase;
+        }
+
+        .cover-topbar-left {
+            display: flex;
+            align-items: center;
+            gap: 18px;
+        }
+
+        .cover-badge {
+            background: var(--ink);
+            color: var(--paper);
+            padding: 8px 16px;
+            font-weight: 500;
+        }
+
+        .cover-hero {
+            display: grid;
+            grid-template-columns: 1fr 260px;
+            gap: 48px;
+            align-items: center;
+            padding: 12px 0;
+            min-block-size: 0;
+        }
+
+        .cover-headline {
+            font-family: var(--font-display);
+            font-size: 4rem;
+            font-weight: 400;
+            line-height: 1.08;
+            letter-spacing: -0.008em;
+            color: var(--ink);
+            text-wrap: balance;
+            margin: 0 0 22px;
+        }
+
+        .cover-headline em {
+            font-style: italic;
+        }
+
+        .cover-subline {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 14px 28px;
+            font-size: 1.25rem;
+            line-height: 1.52;
+            color: var(--ink);
+        }
+
+        .cover-url {
+            font-family: var(--font-mono);
+            font-size: 1.0625rem;
+            color: var(--ink);
+            text-decoration: none;
+            border: 1.5px solid var(--ink);
+            background: var(--paper);
+            padding: 8px 14px;
+        }
+
+        /* Signature pixel-glitch column + QR-block mosaic */
+        .cover-ornament {
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            align-items: flex-end;
+            padding: 6px 0;
+        }
+
+        .qr-patch {
+            width: 104px;
+            height: 104px;
+            display: grid;
+            grid-template-columns: repeat(8, 1fr);
+            grid-template-rows: repeat(8, 1fr);
+            gap: 2px;
+            background: var(--paper);
+            padding: 8px;
+            box-shadow: 0 0 0 1.5px var(--paper);
+            border: 1.5px solid var(--ink);
+        }
+
+        .qr-patch span {
+            background: transparent;
+        }
+
+        .qr-patch span.on {
+            background: var(--ink);
+        }
+
+        .cover-ledger {
+            border-top: 1.5px solid var(--ink);
+            display: grid;
+            grid-template-columns: 1.16fr 0.84fr;
+            background: rgba(230, 224, 206, 0.42);
+        }
+
+        .ledger-col {
+            padding: 18px 32px 16px 0;
+        }
+
+        .ledger-col + .ledger-col {
+            padding: 18px 0 16px 36px;
+            border-left: 1.5px solid var(--ink);
+        }
+
+        .ledger-rows {
+            list-style: none;
+        }
+
+        .ledger-rows li {
+            display: flex;
+            justify-content: space-between;
+            align-items: baseline;
+            gap: 16px;
+            padding: 9px 0;
+            border-bottom: 1px solid var(--ink-faint);
+            font-size: 1.125rem;
+            line-height: 1.4;
+        }
+
+        .ledger-rows li:last-child {
+            border-bottom: none;
+        }
+
+        .ledger-name {
+            font-family: var(--font-display);
+            font-size: 1.375rem;
+            font-weight: 400;
+            color: var(--ink);
+        }
+
+        .ledger-id {
+            font-family: var(--font-mono);
+            font-size: 0.9375rem;
+            color: var(--ink-soft);
+            margin-left: 8px;
+        }
+
+        .ledger-meta {
+            font-family: var(--font-mono);
+            font-size: 1rem;
+            text-align: right;
+            color: var(--ink);
+        }
+
+        /* ===========================================
+           SLIDE 2: CORE CONCEPT & GROWTH PROBLEM
+           =========================================== */
+        .s2-grid {
+            display: grid;
+            grid-template-columns: 1.04fr 0.96fr;
+            gap: 44px;
+            min-block-size: 0;
+        }
+
+        .index-rows {
+            list-style: none;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .index-rows li {
+            display: grid;
+            grid-template-columns: 56px 1fr;
+            gap: 16px;
+            padding: 16px 0;
+            border-bottom: 1px solid var(--ink-faint);
+            align-items: start;
+        }
+
+        .index-rows li:last-child {
+            border-bottom: none;
+        }
+
+        .num-tag {
+            font-family: var(--font-mono);
+            font-size: 0.9375rem;
+            letter-spacing: 0.04em;
+            color: var(--ink-soft);
+            padding-top: 5px;
+        }
+
+        .row-headline {
+            font-family: var(--font-display);
+            font-size: 1.75rem;
+            font-weight: 400;
+            line-height: 1.25;
+            color: var(--ink);
+            margin-bottom: 4px;
+        }
+
+        .row-body {
+            font-size: 1.0625rem;
+            line-height: 1.5;
+            color: var(--ink);
+            text-wrap: pretty;
+        }
+
+        .s2-right {
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            gap: 24px;
+            min-block-size: 0;
+        }
+
+        .flow-box {
+            border: 1.5px solid var(--ink);
+            background: rgba(230, 224, 206, 0.55);
+            padding: 18px 22px;
+        }
+
+        .flow-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 18px;
+        }
+
+        .flow-cell {
+            border-top: 1px solid var(--ink-faint);
+            padding-top: 10px;
+        }
+
+        .flow-step-id {
+            font-family: var(--font-mono);
+            font-size: 0.875rem;
+            letter-spacing: 0.06em;
+            color: var(--ink-soft);
+            display: block;
+            margin-bottom: 6px;
+        }
+
+        .flow-copy {
+            font-size: 1rem;
+            line-height: 1.48;
+            color: var(--ink);
+        }
+
+        /* ===========================================
+           SLIDE 3: OBJECTIVE, METRICS TABLE & HYPOTHESIS
+           =========================================== */
+        .s3-stack {
+            display: grid;
+            grid-template-rows: auto 1fr;
+            gap: 22px;
+            min-block-size: 0;
+        }
+
+        .objective-strip {
+            display: grid;
+            grid-template-columns: 280px 1fr;
+            gap: 28px;
+            align-items: center;
+            padding: 16px 22px;
+            background: rgba(230, 224, 206, 0.55);
+            border-top: 1.5px solid var(--ink);
+            border-bottom: 1.5px solid var(--ink);
+        }
+
+        .objective-copy {
+            font-family: var(--font-display);
+            font-size: 1.5625rem;
+            line-height: 1.35;
+            color: var(--ink);
+            text-wrap: pretty;
+        }
+
+        .s3-cols {
+            display: grid;
+            grid-template-columns: 1.34fr 0.66fr;
+            gap: 40px;
+            min-block-size: 0;
+        }
+
+        .cobalt-table {
+            width: 100%;
+            border-collapse: collapse;
+        }
+
+        .cobalt-table th {
+            text-align: left;
+            font-family: var(--font-body);
+            font-size: 0.8125rem;
+            font-weight: 600;
+            letter-spacing: 0.16em;
+            text-transform: uppercase;
+            color: var(--ink);
+            padding: 10px 12px 10px 0;
+            border-bottom: 1.5px solid var(--ink);
+            text-wrap: balance;
+        }
+
+        .cobalt-table td {
+            padding: 11px 12px 11px 0;
+            border-bottom: 1px solid var(--ink-faint);
+            vertical-align: middle;
+            line-height: 1.45;
+        }
+
+        .cobalt-table td.m-name {
+            font-family: var(--font-display);
+            font-size: 1.3125rem;
+            color: var(--ink);
+            white-space: nowrap;
+        }
+
+        .cobalt-table td.m-formula {
+            font-family: var(--font-mono);
+            font-size: 0.9375rem;
+            color: var(--ink);
+        }
+
+        .cobalt-table td.m-source {
+            font-family: var(--font-mono);
+            font-size: 0.9375rem;
+            color: var(--ink-soft);
+            white-space: nowrap;
+        }
+
+        .footnote-mono {
+            margin-top: 12px;
+            font-family: var(--font-mono);
+            font-size: 0.9375rem;
+            color: var(--ink-soft);
+            line-height: 1.45;
+        }
+
+        .hypothesis-col {
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+        }
+
+        .hyp-items {
+            list-style: none;
+            display: flex;
+            flex-direction: column;
+            flex: 1;
+            justify-content: space-between;
+        }
+
+        .hyp-items li {
+            padding: 14px 0;
+            border-bottom: 1px solid var(--ink-faint);
+        }
+
+        .hyp-items li:last-child {
+            border-bottom: none;
+        }
+
+        .hyp-tag {
+            display: block;
+            font-family: var(--font-mono);
+            font-size: 0.875rem;
+            letter-spacing: 0.08em;
+            text-transform: uppercase;
+            color: var(--ink-soft);
+            margin-bottom: 6px;
+        }
+
+        .hyp-copy {
+            font-size: 1.0625rem;
+            line-height: 1.5;
+            color: var(--ink);
+            text-wrap: pretty;
+        }
+
+        /* ===========================================
+           SLIDE 4: GROWTH STRATEGY & IMPLEMENTATION
+           =========================================== */
+        .s4-stack {
+            display: grid;
+            grid-template-rows: 1fr auto;
+            gap: 22px;
+            min-block-size: 0;
+        }
+
+        .pillars-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 32px;
+            min-block-size: 0;
+        }
+
+        .pillar-col {
+            display: flex;
+            flex-direction: column;
+        }
+
+        .pillar-rows {
+            list-style: none;
+            display: flex;
+            flex-direction: column;
+            flex: 1;
+        }
+
+        .pillar-rows li {
+            padding: 15px 0;
+            border-bottom: 1px solid var(--ink-faint);
+            flex: 1;
+        }
+
+        .pillar-rows li:last-child {
+            border-bottom: none;
+        }
+
+        .pillar-sub {
+            font-family: var(--font-display);
+            font-size: 1.5rem;
+            line-height: 1.25;
+            color: var(--ink);
+            margin-bottom: 5px;
+        }
+
+        .pillar-desc {
+            font-size: 1.0625rem;
+            line-height: 1.48;
+            color: var(--ink);
+            text-wrap: pretty;
+        }
+
+        .seo-sample-bar {
+            border: 1.5px solid var(--ink);
+            background: rgba(230, 224, 206, 0.52);
+            padding: 16px 24px;
+            display: grid;
+            gap: 10px;
+        }
+
+        .seo-diff-line {
+            font-family: var(--font-mono);
+            font-size: 1rem;
+            line-height: 1.45;
+            padding: 10px 14px;
+            background: var(--paper);
+            border: 1px solid var(--ink-faint);
+            color: var(--ink);
+        }
+
+        .diff-muted {
+            opacity: 0.65;
+        }
+
+        .seo-kw-copy {
+            font-size: 1.0625rem;
+            line-height: 1.48;
+            color: var(--ink);
+        }
+
+        /* ===========================================
+           SLIDE 5: LIGHTHOUSE RESULTS
+           =========================================== */
+        .s5-grid {
+            display: grid;
+            grid-template-columns: 1.16fr 0.84fr;
+            gap: 40px;
+            min-block-size: 0;
+        }
+
+        .chart-col {
+            display: flex;
+            flex-direction: column;
+            min-block-size: 0;
+        }
+
+        .plate-frame {
+            flex: 1;
+            min-block-size: 0;
+            background: #ffffff;
+            border: 1.5px solid var(--ink);
+            padding: 16px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .plate-frame img {
+            width: 100%;
+            height: 100%;
+            object-fit: contain;
+            display: block;
+        }
+
+        .kpi-ledger {
+            list-style: none;
+            display: grid;
+            grid-template-rows: repeat(4, 1fr);
+            border-top: 1.5px solid var(--ink);
+        }
+
+        .kpi-ledger li {
+            display: grid;
+            grid-template-columns: 230px 1fr;
+            gap: 20px;
+            align-items: center;
+            border-bottom: 1px solid var(--ink-faint);
+            padding: 12px 0;
+        }
+
+        .kpi-ledger li:last-child {
+            border-bottom: 1.5px solid var(--ink);
+        }
+
+        .vbig-stat {
+            font-family: var(--font-display);
+            font-size: 3.375rem;
+            font-weight: 400;
+            line-height: 1.1;
+            letter-spacing: -0.015em;
+            color: var(--ink);
+            white-space: nowrap;
+        }
+
+        .stat-title {
+            font-family: var(--font-body);
+            font-size: 1.25rem;
+            font-weight: 600;
+            line-height: 1.35;
+            color: var(--ink);
+            margin-bottom: 4px;
+        }
+
+        .stat-detail {
+            font-family: var(--font-mono);
+            font-size: 0.9375rem;
+            line-height: 1.45;
+            color: var(--ink-soft);
+        }
+
+        /* ===========================================
+           SLIDE 6: GSC & GA4 VERIFICATION
+           =========================================== */
+        .s6-grid {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 36px;
+            min-block-size: 0;
+        }
+
+        .verify-col {
+            display: flex;
+            flex-direction: column;
+            min-block-size: 0;
+        }
+
+        .dark-plate {
+            height: 312px;
+            background: #141724;
+            border: 1.5px solid var(--ink);
+            padding: 16px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            margin-bottom: 18px;
+        }
+
+        .dark-plate img {
+            max-width: 100%;
+            max-height: 100%;
+            object-fit: contain;
+            display: block;
+        }
+
+        .kv-ledger {
+            list-style: none;
+            border-top: 1px solid var(--ink-faint);
+            margin-top: auto;
+        }
+
+        .kv-ledger li {
+            padding: 12px 0;
+            border-bottom: 1px solid var(--ink-faint);
+            font-size: 1.0625rem;
+            line-height: 1.48;
+            color: var(--ink);
+        }
+
+        .kv-ledger li strong {
+            display: block;
+            font-family: var(--font-mono);
+            font-size: 0.875rem;
+            font-weight: 500;
+            letter-spacing: 0.06em;
+            text-transform: uppercase;
+            color: var(--ink-soft);
+            margin-bottom: 3px;
+        }
+
+        /* ===========================================
+           SLIDE 7: AARRR FUNNEL RESULTS
+           =========================================== */
+        .s7-grid {
+            display: grid;
+            grid-template-columns: 1.18fr 0.82fr;
+            gap: 36px;
+            min-block-size: 0;
+        }
+
+        .sim-banner {
+            margin-top: 12px;
+            padding: 10px 14px;
+            border: 1.5px solid var(--ink);
+            background: var(--paper-2);
+            font-family: var(--font-mono);
+            font-size: 0.9375rem;
+            line-height: 1.45;
+            color: var(--ink);
+        }
+
+        .s7-tables {
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            gap: 24px;
+            min-block-size: 0;
+        }
+
+        .delta-list {
+            list-style: none;
+            border-top: 1.5px solid var(--ink);
+        }
+
+        .delta-list li {
+            display: flex;
+            align-items: baseline;
+            justify-content: space-between;
+            gap: 14px;
+            padding: 11px 0;
+            border-bottom: 1px solid var(--ink-faint);
+        }
+
+        .delta-name {
+            font-family: var(--font-display);
+            font-size: 1.375rem;
+            color: var(--ink);
+        }
+
+        .delta-val {
+            font-family: var(--font-mono);
+            font-size: 0.9375rem;
+            color: var(--ink);
+            text-align: right;
+        }
+
+        .delta-up::before {
+            content: '↑ ';
+            font-weight: 500;
+        }
+
+        /* ===========================================
+           SLIDE 8: LIMITATIONS, TAKEAWAYS & NEXT EXPERIMENT
+           =========================================== */
+        .s8-grid {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 44px;
+            min-block-size: 0;
+        }
+
+        .s8-right {
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            gap: 24px;
+            min-block-size: 0;
+        }
+
+        .exp-box {
+            border: 1.5px solid var(--ink);
+            background: rgba(230, 224, 206, 0.55);
+            padding: 18px 22px;
+        }
+
+        /* ===========================================
+           ENTRANCE ANIMATIONS
+           =========================================== */
+        .reveal {
+            opacity: 0;
+            transform: translateY(18px);
+            transition: opacity var(--duration-normal) var(--ease-out-expo),
+                        transform var(--duration-normal) var(--ease-out-expo);
+        }
+
+        .slide.visible .reveal {
+            opacity: 1;
+            transform: translateY(0);
+        }
+
+        .delay-1 { transition-delay: 0.05s; }
+        .delay-2 { transition-delay: 0.12s; }
+        .delay-3 { transition-delay: 0.19s; }
+        .delay-4 { transition-delay: 0.26s; }
+        .delay-5 { transition-delay: 0.33s; }
+
+        /* ===========================================
+           OUT-OF-STAGE NAVIGATION & INLINE EDITOR UI
+           =========================================== */
+        .deck-controls {
+            bottom: 8px;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            padding: 4px 12px;
+            background: var(--paper);
+            border: 1.5px solid var(--ink);
+            font-family: var(--font-mono);
+            font-size: 12px;
+            color: var(--ink);
+        }
+
+        .nav-btn {
+            background: transparent;
+            border: 1px solid var(--ink);
+            color: var(--ink);
+            width: 28px;
+            height: 28px;
+            cursor: pointer;
+            display: grid;
+            place-items: center;
+            font-family: var(--font-mono);
+            font-size: 13px;
+        }
+
+        .nav-btn:hover {
+            background: var(--ink);
+            color: var(--paper);
+        }
+
+        .nav-dots {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+        }
+
+        .nav-dot {
+            width: 8px;
+            height: 8px;
+            border: 1px solid var(--ink);
+            background: transparent;
+            cursor: pointer;
+        }
+
+        .nav-dot.active {
+            background: var(--ink);
+        }
+
+        .nav-counter {
+            min-width: 48px;
+            text-align: center;
+            color: var(--ink);
+            font-weight: 500;
+        }
+
+        .nav-fs-btn {
+            background: transparent;
+            border: 1px solid var(--ink);
+            color: var(--ink);
+            padding: 4px 10px;
+            cursor: pointer;
+            font-family: var(--font-mono);
+            font-size: 11px;
+        }
+
+        .nav-fs-btn:hover {
+            background: var(--ink);
+            color: var(--paper);
+        }
+
+        /* Inline editing hotzone & toggle */
+        .edit-hotzone {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 80px;
+            height: 80px;
+            z-index: 10000;
+            cursor: pointer;
+        }
+
+        .edit-toggle {
+            position: fixed;
+            top: 16px;
+            left: 16px;
+            z-index: 10001;
+            padding: 8px 14px;
+            border: 1.5px solid var(--ink);
+            background: var(--paper);
+            color: var(--ink);
+            font-family: var(--font-mono);
+            font-size: 13px;
+            cursor: pointer;
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.3s ease;
+        }
+
+        .edit-toggle.show,
+        .edit-toggle.active {
+            opacity: 1;
+            pointer-events: auto;
+        }
+
+        .edit-toggle.active {
+            background: var(--ink);
+            color: var(--paper);
+        }
+
+        .edit-toolbar {
+            position: fixed;
+            top: 16px;
+            left: 132px;
+            z-index: 10001;
+            display: none;
+            align-items: center;
+            gap: 8px;
+            padding: 6px 12px;
+            background: var(--paper);
+            border: 1.5px solid var(--ink);
+            font-family: var(--font-mono);
+            font-size: 12px;
+            color: var(--ink);
+        }
+
+        .edit-toolbar.active {
+            display: flex;
+        }
+
+        .edit-toolbar button {
+            background: var(--paper-2);
+            border: 1px solid var(--ink);
+            color: var(--ink);
+            padding: 4px 10px;
+            cursor: pointer;
+            font-family: var(--font-mono);
+            font-size: 12px;
+        }
+
+        .edit-toolbar button:hover {
+            background: var(--ink);
+            color: var(--paper);
+        }
+
+        [contenteditable="true"] {
+            outline: 1.5px dashed var(--ink);
+            outline-offset: 3px;
+        }
+
+        @media print {
+            .edit-hotzone,
+            .edit-toggle,
+            .edit-toolbar {
+                display: none !important;
+            }
+        }
+    </style>
+</head>
+<body>
+    <!-- Inline Edit Controls (Outside Stage) -->
+    <div class="edit-hotzone" title="Hover or press E to edit text"></div>
+    <button class="edit-toggle" id="editToggle" title="Toggle inline editing (E)">Edit (E)</button>
+    <div class="edit-toolbar" id="editToolbar">
+        <span>EDIT MODE</span>
+        <button id="saveHtmlBtn" title="Download updated HTML (Ctrl+S)">Save HTML</button>
+        <button id="resetEditsBtn" title="Reset saved browser edits">Reset</button>
+    </div>
+
+    <!-- Fixed 16:9 Presentation Stage -->
+    <div class="deck-viewport">
+        <main class="deck-stage" id="deckStage">
+
+            <!-- ==========================================
+                 SLIDE 1: TITLE COVER MONOGRAPH
+                 ========================================== -->
+            <section class="slide active" data-slide="1" aria-label="Slide 1: Title and Team Metadata">
+                <div class="frame-shell">
+                    <div class="hairline-box cover-box">
+                        <header class="cover-topbar reveal delay-1">
+                            <div class="cover-topbar-left">
+                                <span class="cover-badge">CSET488</span>
+                                <span data-editable>Bennett University • BCA | CSET488 Growth Hacking</span>
+                            </div>
+                            <span>GLASS-BOX · TECHNICAL SEO &amp; PLG</span>
+                        </header>
+
+                        <div class="cover-hero">
+                            <div>
+                                <h1 class="cover-headline reveal delay-2" data-editable>
+                                    Improving Organic Search Visibility &amp; <em>Visitor-to-Signup Conversion</em> for Glass-Box
+                                </h1>
+                                <div class="cover-subline reveal delay-3">
+                                    <span data-editable><strong>Channel:</strong> Organic Search (SEO) &amp; Product-Led Sharing</span>
+                                    <span aria-hidden="true">|</span>
+                                    <span data-editable><strong>Target Audience:</strong> CS/Finance Students &amp; Beginner Traders</span>
+                                    <a class="cover-url" href="https://stock-order-book.apoorvapandey.me/" target="_blank" rel="noopener">
+                                        https://stock-order-book.apoorvapandey.me/
+                                    </a>
+                                </div>
+                            </div>
+
+                            <!-- Signature Pixel-Glitch Scanlines + 8x8 QR Block -->
+                            <aside class="cover-ornament reveal delay-3" aria-hidden="true">
+                                <svg width="210" height="220" viewBox="0 0 210 220" fill="none" xmlns="http://www.w3.org/2000/svg">
+                                    <rect x="150" y="0" width="60" height="14" fill="#1F2BE0"/>
+                                    <rect x="105" y="22" width="105" height="14" fill="#1F2BE0"/>
+                                    <rect x="55" y="44" width="110" height="14" fill="#434EDB"/>
+                                    <rect x="135" y="66" width="75" height="14" fill="#1F2BE0"/>
+                                    <rect x="10" y="88" width="135" height="14" fill="#1F2BE0"/>
+                                    <rect x="75" y="110" width="100" height="14" fill="#434EDB"/>
+                                    <rect x="105" y="132" width="105" height="14" fill="#1F2BE0"/>
+                                    <rect x="40" y="154" width="90" height="14" fill="#1F2BE0"/>
+                                    <rect x="155" y="176" width="55" height="14" fill="#434EDB"/>
+                                    <rect x="90" y="198" width="120" height="14" fill="#1F2BE0"/>
+                                </svg>
+
+                                <div class="qr-patch">
+                                    <span class="on"></span><span class="on"></span><span class="on"></span><span></span><span class="on"></span><span></span><span class="on"></span><span class="on"></span>
+                                    <span class="on"></span><span></span><span class="on"></span><span></span><span></span><span class="on"></span><span></span><span class="on"></span>
+                                    <span class="on"></span><span class="on"></span><span class="on"></span><span></span><span class="on"></span><span></span><span class="on"></span><span class="on"></span>
+                                    <span></span><span></span><span></span><span class="on"></span><span></span><span class="on"></span><span></span><span></span>
+                                    <span class="on"></span><span></span><span class="on"></span><span></span><span class="on"></span><span class="on"></span><span></span><span class="on"></span>
+                                    <span></span><span class="on"></span><span></span><span class="on"></span><span></span><span class="on"></span><span></span><span></span>
+                                    <span class="on"></span><span class="on"></span><span class="on"></span><span></span><span class="on"></span><span></span><span class="on"></span><span class="on"></span>
+                                    <span class="on"></span><span></span><span class="on"></span><span></span><span></span><span class="on"></span><span class="on"></span><span></span>
+                                </div>
+                            </aside>
+                        </div>
+
+                        <section class="cover-ledger reveal delay-4">
+                            <div class="ledger-col">
+                                <div class="micro-kicker" style="margin-bottom: 10px;">Project Team</div>
+                                <ul class="ledger-rows">
+                                    <li>
+                                        <span><span class="ledger-name" data-editable>Apoorva Pandey</span> <span class="ledger-id" data-editable>S24BCAU0120</span></span>
+                                        <span class="ledger-meta" data-editable>Backend &amp; Matching Engine</span>
+                                    </li>
+                                    <li>
+                                        <span><span class="ledger-name" data-editable>Sameer Bhati</span> <span class="ledger-id" data-editable>S24BCAU0106</span></span>
+                                        <span class="ledger-meta" data-editable>Frontend UI</span>
+                                    </li>
+                                    <li>
+                                        <span><span class="ledger-name" data-editable>Vanshika Jainst</span> <span class="ledger-id" data-editable>S24BCAU0206</span></span>
+                                        <span class="ledger-meta" data-editable>SEO &amp; Content Growth</span>
+                                    </li>
+                                </ul>
+                            </div>
+
+                            <div class="ledger-col">
+                                <div class="micro-kicker" style="margin-bottom: 10px;">Submission Details</div>
+                                <ul class="ledger-rows">
+                                    <li>
+                                        <span class="ledger-name">Section &amp; Semester</span>
+                                        <span class="ledger-meta" data-editable>BCA - Semester 5</span>
+                                    </li>
+                                    <li>
+                                        <span class="ledger-name">Submitted To</span>
+                                        <span class="ledger-meta" data-editable>Dr. Paawan Kumar</span>
+                                    </li>
+                                    <li>
+                                        <span class="ledger-name">Project Period</span>
+                                        <span class="ledger-meta" data-editable>2026-09-12 to 2026-11-30</span>
+                                    </li>
+                                    <li>
+                                        <span class="ledger-name">Submission Date</span>
+                                        <span class="ledger-meta" data-editable>2026-12-01</span>
+                                    </li>
+                                </ul>
+                            </div>
+                        </section>
+
+                        <footer class="bottombar">
+                            <span>BENNETT UNIVERSITY  |  BCA (SEMESTER 5)  |  CSET488 — GROWTH HACKING  |  GLASS-BOX</span>
+                            <span class="page-num">1 / 8</span>
+                        </footer>
+                    </div>
+                </div>
+            </section>
+
+            <!-- ==========================================
+                 SLIDE 2: CORE CONCEPT & GROWTH PROBLEM
+                 ========================================== -->
+            <section class="slide" data-slide="2" aria-label="Slide 2: Core Product Concept and Growth Problem">
+                <div class="frame-shell">
+                    <div class="hairline-box">
+                        <header class="topbar reveal delay-1">
+                            <div class="topbar-left">
+                                <h2 class="slide-headline" data-editable>Core Product Concept &amp; <em>Growth Problem</em></h2>
+                                <p class="slide-subtitle" data-editable>Turning opaque paper-trading 'black boxes' into an open, discoverable educational simulator</p>
+                            </div>
+                            <div class="topbar-right">
+                                <span class="mono-lab-tag">PROBLEM STATEMENT</span>
+                            </div>
+                        </header>
+
+                        <div class="s2-grid">
+                            <article class="reveal delay-2">
+                                <div class="section-head">
+                                    <span class="section-label">What Glass-Box Does (Core Idea)</span>
+                                    <span class="section-code">01–04</span>
+                                </div>
+                                <ul class="index-rows">
+                                    <li>
+                                        <span class="num-tag">01</span>
+                                        <div>
+                                            <h3 class="row-headline" data-editable>Beyond Black-Box Simulators</h3>
+                                            <p class="row-body" data-editable>Typical apps (TradingView Paper Trading, Moneybhai, NSE Paathshaala) show only charts and an 'Order Filled' popup.</p>
+                                        </div>
+                                    </li>
+                                    <li>
+                                        <span class="num-tag">02</span>
+                                        <div>
+                                            <h3 class="row-headline" data-editable>Transparent Order Book</h3>
+                                            <p class="row-body" data-editable>Exposes live bid/ask depth ladders, Order Book Imbalance (OBI), and Price-Time Priority matching across <span class="inline-mono">TSLA, TCS, INFY, RELIANCE &amp; HDFCBANK</span>.</p>
+                                        </div>
+                                    </li>
+                                    <li>
+                                        <span class="num-tag">03</span>
+                                        <div>
+                                            <h3 class="row-headline" data-editable>Interactive Learning Tools</h3>
+                                            <p class="row-body" data-editable>Includes a Time-Travel Flight Recorder (L3 replay), Execution Collision Trace, and an AI Market Tutor.</p>
+                                        </div>
+                                    </li>
+                                    <li>
+                                        <span class="num-tag">04</span>
+                                        <div>
+                                            <h3 class="row-headline" data-editable>Target Audience</h3>
+                                            <p class="row-body" data-editable>CS/Finance students and beginner traders searching Google for market microstructure explainers.</p>
+                                        </div>
+                                    </li>
+                                </ul>
+                            </article>
+
+                            <div class="s2-right">
+                                <article class="reveal delay-3">
+                                    <div class="section-head">
+                                        <span class="section-label">Baseline Growth Bottlenecks (2026-11-30)</span>
+                                        <span class="section-code">↓ SEO 91/100</span>
+                                    </div>
+                                    <ul class="index-rows">
+                                        <li>
+                                            <span class="num-tag">B1</span>
+                                            <div>
+                                                <h3 class="row-headline" data-editable>Upfront Login Wall</h3>
+                                                <p class="row-body" data-editable>New visitors immediately hit a blocking 'Sign in to trade' screen, causing high bounce before seeing any live simulator value.</p>
+                                            </div>
+                                        </li>
+                                        <li>
+                                            <span class="num-tag">B2</span>
+                                            <div>
+                                                <h3 class="row-headline" data-editable>Single Generic SPA Route</h3>
+                                                <p class="row-body" data-editable>Only 1 generic title ('Stock Order Book'), no canonical URL, and zero educational landing pages.</p>
+                                            </div>
+                                        </li>
+                                        <li>
+                                            <span class="num-tag">B3</span>
+                                            <div>
+                                                <h3 class="row-headline" data-editable>Broken Crawl Directives</h3>
+                                                <p class="row-body" data-editable><span class="inline-mono">/robots.txt</span> returned SPA HTML (17 Lighthouse robots-txt errors), resulting in a 91/100 SEO score.</p>
+                                            </div>
+                                        </li>
+                                    </ul>
+                                </article>
+
+                                <article class="flow-box reveal delay-4">
+                                    <div class="section-head" style="margin-bottom: 12px;">
+                                        <span class="section-label">Desired Visitor Flow</span>
+                                        <span class="section-code">PLG LOOP</span>
+                                    </div>
+                                    <div class="flow-grid">
+                                        <div class="flow-cell" data-editable>
+                                            <span class="flow-step-id">01 · ACQUIRE</span>
+                                            <p class="flow-copy">Land via Google Search (<span class="inline-mono">/learn</span> or <span class="inline-mono">/market/:symbol</span>) or UTM link</p>
+                                        </div>
+                                        <div class="flow-cell" data-editable>
+                                            <span class="flow-step-id">02 · ACTIVATE</span>
+                                            <p class="flow-copy">Explore live order book &amp; replay immediately (Guest Preview)</p>
+                                        </div>
+                                        <div class="flow-cell" data-editable>
+                                            <span class="flow-step-id">03 · CONVERT</span>
+                                            <p class="flow-copy">Sign up free to place trades, view collision traces &amp; use AI Tutor</p>
+                                        </div>
+                                    </div>
+                                </article>
+                            </div>
+                        </div>
+
+                        <footer class="bottombar">
+                            <span>BENNETT UNIVERSITY  |  BCA (SEMESTER 5)  |  CSET488 — GROWTH HACKING  |  GLASS-BOX</span>
+                            <span class="page-num">2 / 8</span>
+                        </footer>
+                    </div>
+                </div>
+            </section>
+
+            <!-- ==========================================
+                 SLIDE 3: OBJECTIVE, METRICS TABLE & HYPOTHESIS
+                 ========================================== -->
+            <section class="slide" data-slide="3" aria-label="Slide 3: Objective, Success Metrics and Hypothesis">
+                <div class="frame-shell">
+                    <div class="hairline-box">
+                        <header class="topbar reveal delay-1">
+                            <div class="topbar-left">
+                                <h2 class="slide-headline" data-editable>Objective, Success Metrics &amp; <em>Hypothesis</em></h2>
+                                <p class="slide-subtitle" data-editable>Measurable targets aligning technical SEO readiness with AARRR activation &amp; sign-up conversion</p>
+                            </div>
+                            <div class="topbar-right">
+                                <span class="mono-lab-tag">SEED: 20261201 · N=50</span>
+                            </div>
+                        </header>
+
+                        <div class="s3-stack">
+                            <div class="objective-strip reveal delay-2">
+                                <span class="section-label">Measurable Objective<br>(By 2026-11-30)</span>
+                                <p class="objective-copy" data-editable>
+                                    Achieve 100/100 technical SEO readiness (valid robots.txt, sitemap.xml, canonical &amp; JSON-LD tags) and increase Visitor-to-Signup Conversion &amp; Product Activation by replacing the upfront login gate with Guest Preview + SEO landing pages.
+                                </p>
+                            </div>
+
+                            <div class="s3-cols">
+                                <article class="reveal delay-3">
+                                    <div class="section-head">
+                                        <span class="section-label">Success Metrics &amp; Data Sources</span>
+                                        <span class="section-code">7 METRICS</span>
+                                    </div>
+                                    <table class="cobalt-table">
+                                        <thead>
+                                            <tr>
+                                                <th>Metric</th>
+                                                <th>Definition / Formula</th>
+                                                <th>Source</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                                            <tr>
+                                                <td class="m-name" data-editable>Lighthouse SEO Score</td>
+                                                <td class="m-formula" data-editable>0–100 score (crawl, meta, canonical, robots.txt)</td>
+                                                <td class="m-source" data-editable>Lighthouse v13.5.0</td>
+                                            </tr>
+                                            <tr>
+                                                <td class="m-name" data-editable>Indexable URLs</td>
+                                                <td class="m-formula" data-editable>Public URLs in sitemap.xml verified in GSC</td>
+                                                <td class="m-source" data-editable>GSC &amp; /sitemap.xml</td>
+                                            </tr>
+                                            <tr>
+                                                <td class="m-name" data-editable>Product Try-Out Rate*</td>
+                                                <td class="m-formula" data-editable>activation_interact / acquisition_view × 100%</td>
+                                                <td class="m-source" data-editable>/growth &amp; GA4</td>
+                                            </tr>
+                                            <tr>
+                                                <td class="m-name" data-editable>Auth Modal Open Rate*</td>
+                                                <td class="m-formula" data-editable>activation_auth_open / acquisition_view × 100%</td>
+                                                <td class="m-source" data-editable>/growth &amp; GA4</td>
+                                            </tr>
+                                            <tr>
+                                                <td class="m-name" data-editable>Visitor-to-Signup Rate*</td>
+                                                <td class="m-formula" data-editable>activation_signup / acquisition_view × 100%</td>
+                                                <td class="m-source" data-editable>/growth &amp; GA4</td>
+                                            </tr>
+                                            <tr>
+                                                <td class="m-name" data-editable>Signup-to-First-Trade*</td>
+                                                <td class="m-formula" data-editable>activation_first_trade / activation_signup × 100%</td>
+                                                <td class="m-source" data-editable>/growth &amp; GA4</td>
+                                            </tr>
+                                            <tr>
+                                                <td class="m-name" data-editable>Replay Retention Rate*</td>
+                                                <td class="m-formula" data-editable>retention_replay / acquisition_view × 100%</td>
+                                                <td class="m-source" data-editable>/growth &amp; GA4</td>
+                                            </tr>
+                                        </tbody>
+                                    </table>
+                                    <p class="footnote-mono" data-editable>
+                                        *Simulated using Seed 20261201 (N = 50 sessions/cohort) due to launch-day window.
+                                    </p>
+                                </article>
+
+                                <article class="hypothesis-col reveal delay-4">
+                                    <div class="section-head">
+                                        <span class="section-label">Testable Hypothesis</span>
+                                        <span class="section-code">IF → BECAUSE</span>
+                                    </div>
+                                    <ul class="hyp-items">
+                                        <li>
+                                            <span class="hyp-tag">01 · Intervention (If)</span>
+                                            <p class="hyp-copy" data-editable>
+                                                If we change the entry from an upfront login wall &amp; single SPA route to an open Guest Preview supported by 12 SEO landing pages (/learn, /market/:symbol), valid robots.txt/sitemap.xml, and JSON-LD...
+                                            </p>
+                                        </li>
+                                        <li>
+                                            <span class="hyp-tag">02 · Expected Outcome (Then)</span>
+                                            <p class="hyp-copy" data-editable>
+                                                We expect technical SEO readiness (100/100), crawlability, and Visitor-to-Signup conversion to increase...
+                                            </p>
+                                        </li>
+                                        <li>
+                                            <span class="hyp-tag">03 · Mechanism (Because)</span>
+                                            <p class="hyp-copy" data-editable>
+                                                Because search engines can index topic-specific guides and visitors experience the live simulator before registering.
+                                            </p>
+                                        </li>
+                                    </ul>
+                                </article>
+                            </div>
+                        </div>
+
+                        <footer class="bottombar">
+                            <span>BENNETT UNIVERSITY  |  BCA (SEMESTER 5)  |  CSET488 — GROWTH HACKING  |  GLASS-BOX</span>
+                            <span class="page-num">3 / 8</span>
+                        </footer>
+                    </div>
+                </div>
+            </section>
+
+            <!-- ==========================================
+                 SLIDE 4: GROWTH STRATEGY & IMPLEMENTATION
+                 ========================================== -->
+            <section class="slide" data-slide="4" aria-label="Slide 4: Growth Strategy and Implementation">
+                <div class="frame-shell">
+                    <div class="hairline-box">
+                        <header class="topbar reveal delay-1">
+                            <div class="topbar-left">
+                                <h2 class="slide-headline" data-editable>Growth Strategy &amp; <em>Implementation</em></h2>
+                                <p class="slide-subtitle" data-editable>Three-pillar execution shipped across shared contracts, Express SEO injection, Cloudflare Pages &amp; React client</p>
+                            </div>
+                            <div class="topbar-right">
+                                <span class="mono-lab-tag">3 PILLARS SHIPPED</span>
+                            </div>
+                        </header>
+
+                        <div class="s4-stack">
+                            <div class="pillars-grid">
+                                <article class="pillar-col reveal delay-2">
+                                    <div class="section-head">
+                                        <span class="section-label">1. Programmatic SEO &amp; Hub</span>
+                                        <span class="section-code">12 URLS</span>
+                                    </div>
+                                    <ul class="pillar-rows">
+                                        <li data-editable>
+                                            <h3 class="pillar-sub">12 Indexable URLs</h3>
+                                            <p class="pillar-desc">Home (<span class="inline-mono">/</span>), Knowledge Hub (<span class="inline-mono">/learn</span>), 5 long-tail guides (<span class="inline-mono">/learn/:slug</span>), and 5 stock pages (<span class="inline-mono">/market/TSLA, TCS, INFY, RELIANCE, HDFCBANK</span>).</p>
+                                        </li>
+                                        <li data-editable>
+                                            <h3 class="pillar-sub">Schema.org JSON-LD</h3>
+                                            <p class="pillar-desc">SoftwareApplication, Dataset, CollectionPage, Article, and FAQPage markup.</p>
+                                        </li>
+                                        <li data-editable>
+                                            <h3 class="pillar-sub">Crawl Infrastructure</h3>
+                                            <p class="pillar-desc">Server-injected <span class="inline-mono">&lt;head&gt;</span> meta, dynamic <span class="inline-mono">/robots.txt</span>, <span class="inline-mono">/sitemap.xml</span>, and Cloudflare Pages Functions.</p>
+                                        </li>
+                                    </ul>
+                                </article>
+
+                                <article class="pillar-col reveal delay-3">
+                                    <div class="section-head">
+                                        <span class="section-label">2. PLG Guest Preview Flow</span>
+                                        <span class="section-code">OPEN ACCESS</span>
+                                    </div>
+                                    <ul class="pillar-rows">
+                                        <li data-editable>
+                                            <h3 class="pillar-sub">Friction Removal</h3>
+                                            <p class="pillar-desc">Removed the upfront AuthGate wall so guests immediately inspect live depth, OBI, and Time-Travel Replay.</p>
+                                        </li>
+                                        <li data-editable>
+                                            <h3 class="pillar-sub">Contextual Sign-Up Modal</h3>
+                                            <p class="pillar-desc">Prompts registration only on high-intent actions (Submit Order, AI Tutor, or CTA click).</p>
+                                        </li>
+                                        <li data-editable>
+                                            <h3 class="pillar-sub">Guide-to-Product Links</h3>
+                                            <p class="pillar-desc">Every <span class="inline-mono">/learn</span> article links directly into its matching live <span class="inline-mono">/market/:symbol</span> book.</p>
+                                        </li>
+                                    </ul>
+                                </article>
+
+                                <article class="pillar-col reveal delay-4">
+                                    <div class="section-head">
+                                        <span class="section-label">3. AARRR &amp; GA4 Telemetry</span>
+                                        <span class="section-code">6 STAGES</span>
+                                    </div>
+                                    <ul class="pillar-rows">
+                                        <li data-editable>
+                                            <h3 class="pillar-sub">6-Stage Funnel</h3>
+                                            <p class="pillar-desc">Tracks <span class="inline-mono">acquisition_view → activation_interact → auth_open → signup → first_trade → retention_replay</span>.</p>
+                                        </li>
+                                        <li data-editable>
+                                            <h3 class="pillar-sub">UTM Attribution</h3>
+                                            <p class="pillar-desc">Captures <span class="inline-mono">utm_source</span>, <span class="inline-mono">utm_medium</span>, <span class="inline-mono">utm_campaign</span>, and <span class="inline-mono">ref</span> automatically per session.</p>
+                                        </li>
+                                        <li data-editable>
+                                            <h3 class="pillar-sub">Dual Dispatch</h3>
+                                            <p class="pillar-desc">Streams events to Google Analytics 4 (<span class="inline-mono">G-2W4SGEJ0JD</span>) and internal <span class="inline-mono">/growth</span> inspector (<span class="inline-mono">noindex</span>).</p>
+                                        </li>
+                                    </ul>
+                                </article>
+                            </div>
+
+                            <div class="seo-sample-bar reveal delay-5">
+                                <div class="section-label">On-Page SEO Sample (Before vs. After) — Targeting Long-Tail Educational Queries</div>
+                                <div class="seo-diff-line" data-editable>
+                                    <span class="diff-muted">— Old Title (/): "Stock Order Book"</span>
+                                    &nbsp;&nbsp;→&nbsp;&nbsp;
+                                    <span><strong>↑ New Title (/): "Glass-Box — Multi-Symbol Stock Order Book &amp; L3 Market Simulator"</strong></span>
+                                </div>
+                                <p class="seo-kw-copy" data-editable>
+                                    <strong>Keyword Strategy:</strong> Targeted specific learner queries ("order book imbalance", "OBI formula", "price time priority", "L3 market replay") instead of competing with major brokerages on "stock market".
+                                </p>
+                            </div>
+                        </div>
+
+                        <footer class="bottombar">
+                            <span>BENNETT UNIVERSITY  |  BCA (SEMESTER 5)  |  CSET488 — GROWTH HACKING  |  GLASS-BOX</span>
+                            <span class="page-num">4 / 8</span>
+                        </footer>
+                    </div>
+                </div>
+            </section>
+
+            <!-- ==========================================
+                 SLIDE 5: LIGHTHOUSE PERFORMANCE & SEO RESULTS
+                 ========================================== -->
+            <section class="slide" data-slide="5" aria-label="Slide 5: Technical SEO and Performance Results">
+                <div class="frame-shell">
+                    <div class="hairline-box">
+                        <header class="topbar reveal delay-1">
+                            <div class="topbar-left">
+                                <h2 class="slide-headline" data-editable>Technical SEO &amp; <em>Performance Results</em></h2>
+                                <p class="slide-subtitle" data-editable>Chrome Lighthouse v13.5.0 comparison: Live Baseline (befor.json) vs. Live Post-Deploy (after.json)</p>
+                            </div>
+                            <div class="topbar-right">
+                                <span class="mono-lab-tag">SEO 100 / 100</span>
+                            </div>
+                        </header>
+
+                        <div class="s5-grid">
+                            <article class="chart-col reveal delay-2">
+                                <div class="section-head">
+                                    <span class="section-label">Chrome Lighthouse v13.5.0 Chart</span>
+                                    <span class="section-code">BEFOR.JSON vs AFTER.JSON</span>
+                                </div>
+                                <div class="plate-frame">
+                                    <img src="assets/slide5_img1.png" alt="Chrome Lighthouse v13.5.0 comparison chart showing SEO improving from 91 to 100, Best Practices from 81 to 96, Performance from 96 to 98, and Accessibility from 96 to 93">
+                                </div>
+                                <p class="footnote-mono" data-editable>
+                                    Source: Chrome Lighthouse v13.5.0 on https://stock-order-book.apoorvapandey.me/ (2026-11-30).
+                                </p>
+                            </article>
+
+                            <ul class="kpi-ledger reveal delay-3">
+                                <li>
+                                    <div class="vbig-stat" data-editable>100 / 100</div>
+                                    <div>
+                                        <div class="stat-title" data-editable>Lighthouse SEO Score (+9 pts)</div>
+                                        <div class="stat-detail" data-editable>Fixed 17 robots.txt errors &amp; added canonicals</div>
+                                    </div>
+                                </li>
+                                <li>
+                                    <div class="vbig-stat" data-editable>96 / 100</div>
+                                    <div>
+                                        <div class="stat-title" data-editable>Best Practices (+15 pts)</div>
+                                        <div class="stat-detail" data-editable>Up from 81/100 at baseline</div>
+                                    </div>
+                                </li>
+                                <li>
+                                    <div class="vbig-stat" data-editable>0.9 s</div>
+                                    <div>
+                                        <div class="stat-title" data-editable>Speed Index (0.6 s faster)</div>
+                                        <div class="stat-detail" data-editable>FCP 1.0s → 0.9s  |  CLS 0.009 → 0.004  |  Perf 98</div>
+                                    </div>
+                                </li>
+                                <li>
+                                    <div class="vbig-stat" data-editable>12 Pages</div>
+                                    <div>
+                                        <div class="stat-title" data-editable>Indexable Sitemap URLs (+11)</div>
+                                        <div class="stat-detail" data-editable>Up from 1 login-blocked SPA entry</div>
+                                    </div>
+                                </li>
+                            </ul>
+                        </div>
+
+                        <footer class="bottombar">
+                            <span>BENNETT UNIVERSITY  |  BCA (SEMESTER 5)  |  CSET488 — GROWTH HACKING  |  GLASS-BOX</span>
+                            <span class="page-num">5 / 8</span>
+                        </footer>
+                    </div>
+                </div>
+            </section>
+
+            <!-- ==========================================
+                 SLIDE 6: GSC & GA4 VERIFICATION
+                 ========================================== -->
+            <section class="slide" data-slide="6" aria-label="Slide 6: Search Console and Analytics Verification">
+                <div class="frame-shell">
+                    <div class="hairline-box">
+                        <header class="topbar reveal delay-1">
+                            <div class="topbar-left">
+                                <h2 class="slide-headline" data-editable>Search Console &amp; <em>Analytics Verification</em></h2>
+                                <p class="slide-subtitle" data-editable>Live indexing confirmation in Google Search Console and measurement setup in Google Analytics 4</p>
+                            </div>
+                            <div class="topbar-right">
+                                <span class="mono-lab-tag">GSC + GA4 VERIFIED</span>
+                            </div>
+                        </header>
+
+                        <div class="s6-grid">
+                            <article class="verify-col reveal delay-2">
+                                <div class="section-head">
+                                    <span class="section-label">Google Search Console — Sitemap Verified</span>
+                                    <span class="section-code">12 URLS</span>
+                                </div>
+                                <div class="dark-plate">
+                                    <img src="assets/slide6_img1.png" alt="Google Search Console sitemap report showing 12 discovered pages and Sitemap processed successfully on 11/30/26">
+                                </div>
+                                <ul class="kv-ledger">
+                                    <li data-editable>
+                                        <strong>Sitemap URL</strong>
+                                        https://stock-order-book.apoorvapandey.me/sitemap.xml
+                                    </li>
+                                    <li data-editable>
+                                        <strong>Status</strong>
+                                        Sitemap processed successfully (Last read: 11/30/26).
+                                    </li>
+                                    <li data-editable>
+                                        <strong>Discovered Pages</strong>
+                                        12 URLs (Home, /learn, 5 guides, 5 stock markets).
+                                    </li>
+                                </ul>
+                            </article>
+
+                            <article class="verify-col reveal delay-3">
+                                <div class="section-head">
+                                    <span class="section-label">Google Analytics 4 — Stream Configured</span>
+                                    <span class="section-code">G-2W4SGEJ0JD</span>
+                                </div>
+                                <div class="dark-plate">
+                                    <img src="assets/slide6_img2.png" alt="Google Analytics 4 web data stream 16448415354 configured for stock-order-book.apoorvapandey.me">
+                                </div>
+                                <ul class="kv-ledger">
+                                    <li data-editable>
+                                        <strong>Measurement ID / Stream</strong>
+                                        G-2W4SGEJ0JD  |  Stream ID: 16448415354
+                                    </li>
+                                    <li data-editable>
+                                        <strong>Integration</strong>
+                                        gtag.js embedded in index.html + AARRR event forwarding in growth.ts.
+                                    </li>
+                                    <li data-editable>
+                                        <strong>Current Status</strong>
+                                        'No data received in past 48 hours' (awaiting live public traffic).
+                                    </li>
+                                </ul>
+                            </article>
+                        </div>
+
+                        <footer class="bottombar">
+                            <span>BENNETT UNIVERSITY  |  BCA (SEMESTER 5)  |  CSET488 — GROWTH HACKING  |  GLASS-BOX</span>
+                            <span class="page-num">6 / 8</span>
+                        </footer>
+                    </div>
+                </div>
+            </section>
+
+            <!-- ==========================================
+                 SLIDE 7: AARRR FUNNEL SIMULATION RESULTS
+                 ========================================== -->
+            <section class="slide" data-slide="7" aria-label="Slide 7: AARRR Conversion Funnel Results">
+                <div class="frame-shell">
+                    <div class="hairline-box">
+                        <header class="topbar reveal delay-1">
+                            <div class="topbar-left">
+                                <h2 class="slide-headline" data-editable>AARRR Conversion Funnel Results <em>(Simulated)</em></h2>
+                                <p class="slide-subtitle" data-editable>Controlled simulation via simulate-growth-funnel.ts (Seed: 20261201, N = 50 sessions per cohort)</p>
+                            </div>
+                            <div class="topbar-right">
+                                <span class="mono-lab-outline">SYNTHETIC DATA · N=50</span>
+                            </div>
+                        </header>
+
+                        <div class="s7-grid">
+                            <article class="chart-col reveal delay-2">
+                                <div class="section-head">
+                                    <span class="section-label">Cohort Funnel Comparison</span>
+                                    <span class="section-code">SEED: 20261201</span>
+                                </div>
+                                <div class="plate-frame">
+                                    <img src="assets/slide7_img1.png" alt="AARRR Funnel Comparison chart comparing Baseline against Guest Preview plus Learn Hub across 50 simulated sessions per cohort">
+                                </div>
+                                <div class="sim-banner" data-editable>
+                                    Label: Simulated / Synthetic Data (Seed: 20261201) — Baseline vs. Guest Preview + Learn Hub.
+                                </div>
+                            </article>
+
+                            <div class="s7-tables">
+                                <article class="reveal delay-3">
+                                    <div class="section-head">
+                                        <span class="section-label">Headline Simulated Lifts</span>
+                                        <span class="section-code">COHORT DELTA</span>
+                                    </div>
+                                    <ul class="delta-list">
+                                        <li data-editable>
+                                            <span class="delta-name">Product Try-Out</span>
+                                            <span class="delta-val delta-up">42.0% → 76.0% (+34.0 pp)</span>
+                                        </li>
+                                        <li data-editable>
+                                            <span class="delta-name">Visitor-to-Signup</span>
+                                            <span class="delta-val delta-up">8.0% → 36.0% (+28.0 pp; 4 → 18)</span>
+                                        </li>
+                                        <li data-editable>
+                                            <span class="delta-name">Signup-to-First-Trade</span>
+                                            <span class="delta-val delta-up">50.0% → 100.0% (+50.0 pp)</span>
+                                        </li>
+                                        <li data-editable>
+                                            <span class="delta-name">Replay Retention</span>
+                                            <span class="delta-val delta-up">0.0% → 14.0% (+14.0 pp)</span>
+                                        </li>
+                                    </ul>
+                                </article>
+
+                                <article class="reveal delay-4">
+                                    <div class="section-head">
+                                        <span class="section-label">Stage-to-Stage Progression</span>
+                                        <span class="section-code">CONDITIONAL</span>
+                                    </div>
+                                    <ul class="delta-list">
+                                        <li data-editable>
+                                            <span class="delta-name">View → Interact</span>
+                                            <span class="delta-val delta-up">42.0% → 76.0% (+34.0 pp)</span>
+                                        </li>
+                                        <li data-editable>
+                                            <span class="delta-name">Interact → Auth Open</span>
+                                            <span class="delta-val delta-up">52.4% → 71.1% (+18.7 pp)</span>
+                                        </li>
+                                        <li data-editable>
+                                            <span class="delta-name">Auth Open → Signup</span>
+                                            <span class="delta-val delta-up">36.4% → 66.7% (+30.3 pp)</span>
+                                        </li>
+                                        <li data-editable>
+                                            <span class="delta-name">First Trade → Replay</span>
+                                            <span class="delta-val delta-up">0.0% → 38.9% (+38.9 pp)</span>
+                                        </li>
+                                    </ul>
+                                </article>
+                            </div>
+                        </div>
+
+                        <footer class="bottombar">
+                            <span>BENNETT UNIVERSITY  |  BCA (SEMESTER 5)  |  CSET488 — GROWTH HACKING  |  GLASS-BOX</span>
+                            <span class="page-num">7 / 8</span>
+                        </footer>
+                    </div>
+                </div>
+            </section>
+
+            <!-- ==========================================
+                 SLIDE 8: LIMITATIONS, KEY LEARNINGS & NEXT EXPERIMENT
+                 ========================================== -->
+            <section class="slide" data-slide="8" aria-label="Slide 8: Limitations, Key Learnings and Next Experiment">
+                <div class="frame-shell">
+                    <div class="hairline-box">
+                        <header class="topbar reveal delay-1">
+                            <div class="topbar-left">
+                                <h2 class="slide-headline" data-editable>Limitations, Key Learnings &amp; <em>Next Experiment</em></h2>
+                                <p class="slide-subtitle" data-editable>Evaluating evidence boundaries and defining our next 14-day product-led growth test</p>
+                            </div>
+                            <div class="topbar-right">
+                                <span class="mono-lab-tag">14-DAY A/B TEST</span>
+                            </div>
+                        </header>
+
+                        <div class="s8-grid">
+                            <article class="reveal delay-2">
+                                <div class="section-head">
+                                    <span class="section-label">Limitations &amp; Alternative Factors</span>
+                                    <span class="section-code">01–04</span>
+                                </div>
+                                <ul class="index-rows">
+                                    <li>
+                                        <span class="num-tag">L1</span>
+                                        <div>
+                                            <h3 class="row-headline" data-editable>Indexing &amp; Ranking Lag</h3>
+                                            <p class="row-body" data-editable>100/100 SEO proves crawl readiness, not instant traffic; Google needs 2–4+ weeks to rank new pages.</p>
+                                        </div>
+                                    </li>
+                                    <li>
+                                        <span class="num-tag">L2</span>
+                                        <div>
+                                            <h3 class="row-headline" data-editable>Launch Traffic &amp; 48h GA4 Window</h3>
+                                            <p class="row-body" data-editable>Initial hits were team walkthroughs, and GA4 requires 48+ hours of live traffic to populate reports.</p>
+                                        </div>
+                                    </li>
+                                    <li>
+                                        <span class="num-tag">L3</span>
+                                        <div>
+                                            <h3 class="row-headline" data-editable>Accessibility Trade-off (96 → 93)</h3>
+                                            <p class="row-body" data-editable>Exposing the full multi-panel trading workspace to guests introduced minor contrast &amp; touch-target flags.</p>
+                                        </div>
+                                    </li>
+                                    <li>
+                                        <span class="num-tag">L4</span>
+                                        <div>
+                                            <h3 class="row-headline" data-editable>Simulated Funnel Data</h3>
+                                            <p class="row-body" data-editable>N = 50 per cohort (Seed: 20261201) models friction removal rather than long-term organic variance.</p>
+                                        </div>
+                                    </li>
+                                </ul>
+                            </article>
+
+                            <div class="s8-right">
+                                <article class="reveal delay-3">
+                                    <div class="section-head">
+                                        <span class="section-label">Key Takeaways</span>
+                                        <span class="section-code">SYNTHESIS</span>
+                                    </div>
+                                    <ul class="index-rows">
+                                        <li>
+                                            <span class="num-tag">K1</span>
+                                            <div>
+                                                <h3 class="row-headline" data-editable>No Front-Door Walls</h3>
+                                                <p class="row-body" data-editable>Upfront login gates hurt both SEO crawlability and user activation.</p>
+                                            </div>
+                                        </li>
+                                        <li>
+                                            <span class="num-tag">K2</span>
+                                            <div>
+                                                <h3 class="row-headline" data-editable>Content + Product Loop</h3>
+                                                <p class="row-body" data-editable>Pairing <span class="inline-mono">/learn</span> guides with <span class="inline-mono">/market/:symbol</span> pages turns features into search entry points.</p>
+                                            </div>
+                                        </li>
+                                    </ul>
+                                </article>
+
+                                <article class="exp-box reveal delay-4">
+                                    <div class="section-head" style="margin-bottom: 8px;">
+                                        <span class="section-label">Next Step: 14-Day A/B Test on Modal Timing</span>
+                                        <span class="section-code">EXP_02</span>
+                                    </div>
+                                    <ul class="kv-ledger" style="border-top: none;">
+                                        <li data-editable>
+                                            <strong>Variant A (Current)</strong>
+                                            Trigger sign-up modal immediately when a guest submits an order or opens AI Tutor.
+                                        </li>
+                                        <li data-editable>
+                                            <strong>Variant B (Post-Value)</strong>
+                                            Allow 1 sandboxed guest trade first, then prompt sign-up after showing the Execution Trace.
+                                        </li>
+                                        <li style="border-bottom: none;" data-editable>
+                                            <strong>Decision Metric</strong>
+                                            Compare Visitor-to-Signup &amp; Signup-to-First-Trade in GA4 &amp; <span class="inline-mono">/growth</span>; track 28-day GSC clicks.
+                                        </li>
+                                    </ul>
+                                </article>
+                            </div>
+                        </div>
+
+                        <footer class="bottombar">
+                            <span>BENNETT UNIVERSITY  |  BCA (SEMESTER 5)  |  CSET488 — GROWTH HACKING  |  GLASS-BOX</span>
+                            <span class="page-num">8 / 8</span>
+                        </footer>
+                    </div>
+                </div>
+            </section>
+
+        </main>
+    </div>
+
+    <!-- Navigation Chrome (Outside Fixed Stage) -->
+    <nav class="deck-controls" aria-label="Presentation navigation">
+        <button class="nav-btn" id="prevBtn" type="button" title="Previous slide (Left Arrow)">←</button>
+        <div class="nav-dots" id="navDots" role="tablist" aria-label="Slide selector"></div>
+        <span class="nav-counter" id="navCounter">1 / 8</span>
+        <button class="nav-btn" id="nextBtn" type="button" title="Next slide (Right Arrow / Space)">→</button>
+        <button class="nav-fs-btn" id="fsBtn" type="button" title="Toggle fullscreen (F)">FS</button>
+    </nav>
+
+    <script>
+        /* ===========================================
+           SLIDE PRESENTATION CONTROLLER
+           Handles fixed 16:9 stage scaling, keyboard,
+           touch swipe, wheel nav, and PDF export hooks.
+           =========================================== */
+        class SlidePresentation {
+            constructor() {
+                this.slides = Array.from(document.querySelectorAll('.slide'));
+                this.stage = document.getElementById('deckStage');
+                this.navDots = document.getElementById('navDots');
+                this.navCounter = document.getElementById('navCounter');
+                this.currentSlide = 0;
+                this.wheelLocked = false;
+                this.touchStartX = null;
+                this.touchStartY = null;
+
+                this.buildDots();
+                this.setupStageScale();
+                this.setupKeyboardNav();
+                this.setupWheelNav();
+                this.setupTouchNav();
+                this.setupControlButtons();
+
+                const hashMatch = window.location.hash.match(/^#slide-(\d+)$/);
+                const startIndex = hashMatch ? parseInt(hashMatch[1], 10) - 1 : 0;
+                this.goToSlide(startIndex);
+            }
+
+            setupStageScale() {
+                const scale = () => {
+                    const factor = Math.min(window.innerWidth / 1920, window.innerHeight / 1080);
+                    const x = (window.innerWidth - 1920 * factor) / 2;
+                    const y = (window.innerHeight - 1080 * factor) / 2;
+                    this.stage.style.transform = `translate(${x}px, ${y}px) scale(${factor})`;
+                };
+                scale();
+                window.addEventListener('resize', scale);
+            }
+
+            buildDots() {
+                this.navDots.innerHTML = '';
+                this.slides.forEach((_, idx) => {
+                    const dot = document.createElement('button');
+                    dot.type = 'button';
+                    dot.className = 'nav-dot';
+                    dot.setAttribute('aria-label', `Go to slide ${idx + 1}`);
+                    dot.addEventListener('click', () => this.goToSlide(idx));
+                    this.navDots.appendChild(dot);
+                });
+            }
+
+            isEditingText(target) {
+                return Boolean(target && target.closest && target.closest('[contenteditable="true"]'));
+            }
+
+            setupKeyboardNav() {
+                document.addEventListener('keydown', (e) => {
+                    if (this.isEditingText(e.target)) return;
+
+                    if (['ArrowRight', 'ArrowDown', 'PageDown', ' '].includes(e.key)) {
+                        e.preventDefault();
+                        this.next();
+                    } else if (['ArrowLeft', 'ArrowUp', 'PageUp'].includes(e.key)) {
+                        e.preventDefault();
+                        this.prev();
+                    } else if (e.key === 'Home') {
+                        e.preventDefault();
+                        this.goToSlide(0);
+                    } else if (e.key === 'End') {
+                        e.preventDefault();
+                        this.goToSlide(this.slides.length - 1);
+                    } else if (/^[1-9]$/.test(e.key)) {
+                        const targetIdx = parseInt(e.key, 10) - 1;
+                        if (targetIdx < this.slides.length) {
+                            this.goToSlide(targetIdx);
+                        }
+                    } else if (e.key === 'f' || e.key === 'F') {
+                        this.toggleFullscreen();
+                    }
+                });
+            }
+
+            setupWheelNav() {
+                window.addEventListener('wheel', (e) => {
+                    if (this.wheelLocked || Math.abs(e.deltaY) < 24) return;
+                    this.wheelLocked = true;
+                    if (e.deltaY > 0) this.next();
+                    else this.prev();
+                    setTimeout(() => {
+                        this.wheelLocked = false;
+                    }, 520);
+                }, { passive: true });
+            }
+
+            setupTouchNav() {
+                window.addEventListener('touchstart', (e) => {
+                    if (e.touches.length !== 1) return;
+                    this.touchStartX = e.touches[0].clientX;
+                    this.touchStartY = e.touches[0].clientY;
+                }, { passive: true });
+
+                window.addEventListener('touchend', (e) => {
+                    if (this.touchStartX === null || e.changedTouches.length !== 1) return;
+                    const dx = e.changedTouches[0].clientX - this.touchStartX;
+                    const dy = e.changedTouches[0].clientY - this.touchStartY;
+                    this.touchStartX = null;
+                    this.touchStartY = null;
+
+                    if (Math.abs(dx) > 48 && Math.abs(dx) > Math.abs(dy)) {
+                        if (dx < 0) this.next();
+                        else this.prev();
+                    }
+                }, { passive: true });
+            }
+
+            setupControlButtons() {
+                document.getElementById('prevBtn').addEventListener('click', () => this.prev());
+                document.getElementById('nextBtn').addEventListener('click', () => this.next());
+                document.getElementById('fsBtn').addEventListener('click', () => this.toggleFullscreen());
+            }
+
+            toggleFullscreen() {
+                if (!document.fullscreenElement) {
+                    document.documentElement.requestFullscreen?.().catch(() => {});
+                } else {
+                    document.exitFullscreen?.().catch(() => {});
+                }
+            }
+
+            next() {
+                if (this.currentSlide < this.slides.length - 1) {
+                    this.goToSlide(this.currentSlide + 1);
+                }
+            }
+
+            prev() {
+                if (this.currentSlide > 0) {
+                    this.goToSlide(this.currentSlide - 1);
+                }
+            }
+
+            goToSlide(index) {
+                const clamped = Math.max(0, Math.min(index, this.slides.length - 1));
+                this.currentSlide = clamped;
+
+                this.slides.forEach((slide, idx) => {
+                    const isTarget = idx === clamped;
+                    slide.classList.toggle('active', isTarget);
+                    slide.classList.remove('visible');
+                    if (isTarget) {
+                        requestAnimationFrame(() => {
+                            requestAnimationFrame(() => {
+                                slide.classList.add('visible');
+                            });
+                        });
+                    }
+                });
+
+                const dots = this.navDots.querySelectorAll('.nav-dot');
+                dots.forEach((dot, idx) => dot.classList.toggle('active', idx === clamped));
+                this.navCounter.textContent = `${clamped + 1} / ${this.slides.length}`;
+                history.replaceState(null, '', `#slide-${clamped + 1}`);
+            }
+        }
+
+        /* ===========================================
+           INLINE EDITOR CONTROLLER
+           Press E or hover top-left hotzone to edit.
+           Saves locally in localStorage + Ctrl+S export.
+           =========================================== */
+        class InlineDeckEditor {
+            constructor() {
+                this.storageKey = 'glass_box_cset488_cobalt_v1';
+                this.isActive = false;
+                this.editables = Array.from(document.querySelectorAll('[data-editable]'));
+                this.editToggle = document.getElementById('editToggle');
+                this.editToolbar = document.getElementById('editToolbar');
+                this.hotzone = document.querySelector('.edit-hotzone');
+                this.hideTimeout = null;
+
+                this.restoreSavedEdits();
+                this.bindHotzoneAndShortcuts();
+            }
+
+            restoreSavedEdits() {
+                try {
+                    const raw = localStorage.getItem(this.storageKey);
+                    if (!raw) return;
+                    const saved = JSON.parse(raw);
+                    this.editables.forEach((el, idx) => {
+                        if (typeof saved[idx] === 'string') {
+                            el.innerHTML = saved[idx];
+                        }
+                    });
+                } catch {
+                    // Ignore malformed storage state
+                }
+            }
+
+            persistEdits() {
+                try {
+                    const snapshot = this.editables.map((el) => el.innerHTML);
+                    localStorage.setItem(this.storageKey, JSON.stringify(snapshot));
+                } catch {
+                    // Ignore storage quota errors
+                }
+            }
+
+            toggleEditMode(forceState) {
+                this.isActive = typeof forceState === 'boolean' ? forceState : !this.isActive;
+                this.editToggle.classList.toggle('active', this.isActive);
+                this.editToggle.classList.toggle('show', this.isActive);
+                this.editToolbar.classList.toggle('active', this.isActive);
+                this.editToggle.textContent = this.isActive ? 'Done (E)' : 'Edit (E)';
+
+                this.editables.forEach((el) => {
+                    el.setAttribute('contenteditable', this.isActive ? 'true' : 'false');
+                });
+
+                if (!this.isActive) {
+                    this.persistEdits();
+                }
+            }
+
+            exportStandaloneHtml() {
+                this.persistEdits();
+                const wasActive = this.isActive;
+                if (wasActive) this.toggleEditMode(false);
+
+                const docClone = document.documentElement.cloneNode(true);
+                const htmlString = '<!DOCTYPE html>\n' + docClone.outerHTML;
+                const blob = new Blob([htmlString], { type: 'text/html;charset=utf-8' });
+                const url = URL.createObjectURL(blob);
+                const link = document.createElement('a');
+                link.href = url;
+                link.download = 'Growth_Hacking_Project_Presentation_Cobalt.html';
+                link.click();
+                URL.revokeObjectURL(url);
+
+                if (wasActive) this.toggleEditMode(true);
+            }
+
+            resetSavedEdits() {
+                localStorage.removeItem(this.storageKey);
+                window.location.reload();
+            }
+
+            bindHotzoneAndShortcuts() {
+                this.editToggle.addEventListener('click', () => this.toggleEditMode());
+
+                this.hotzone.addEventListener('mouseenter', () => {
+                    clearTimeout(this.hideTimeout);
+                    this.editToggle.classList.add('show');
+                });
+                this.hotzone.addEventListener('mouseleave', () => {
+                    this.hideTimeout = setTimeout(() => {
+                        if (!this.isActive) this.editToggle.classList.remove('show');
+                    }, 400);
+                });
+                this.editToggle.addEventListener('mouseenter', () => {
+                    clearTimeout(this.hideTimeout);
+                });
+                this.editToggle.addEventListener('mouseleave', () => {
+                    this.hideTimeout = setTimeout(() => {
+                        if (!this.isActive) this.editToggle.classList.remove('show');
+                    }, 400);
+                });
+                this.hotzone.addEventListener('click', () => this.toggleEditMode());
+
+                this.editables.forEach((el) => {
+                    el.addEventListener('input', () => this.persistEdits());
+                });
+
+                document.getElementById('saveHtmlBtn').addEventListener('click', () => this.exportStandaloneHtml());
+                document.getElementById('resetEditsBtn').addEventListener('click', () => this.resetSavedEdits());
+
+                document.addEventListener('keydown', (e) => {
+                    if ((e.key === 'e' || e.key === 'E') && !e.target.getAttribute?.('contenteditable')) {
+                        e.preventDefault();
+                        this.toggleEditMode();
+                    } else if ((e.ctrlKey || e.metaKey) && (e.key === 's' || e.key === 'S')) {
+                        if (this.isActive || e.target.getAttribute?.('contenteditable') === 'true') {
+                            e.preventDefault();
+                            this.exportStandaloneHtml();
+                        }
+                    }
+                });
+            }
+        }
+
+        window.presentation = new SlidePresentation();
+        window.editor = new InlineDeckEditor();
+    </script>
+</body>
+</html>
