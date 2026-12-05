@@ -117,13 +117,13 @@ For the backend, it runs a price-time priority matching engine which stores its 
 
 ## LIST OF FIGURES
 
-- **Figure 4.1:** Glass-Box Four-Layer System Architecture
-- **Figure 4.2:** UML Use Case Diagram for Student, Instructor, and AI Actors
-- **Figure 4.3:** Context Diagram (DFD Level 0)
-- **Figure 4.4:** Detailed Data Flow Diagram (DFD Level 1)
-- **Figure 4.5:** Entity-Relationship (ER) Diagram of the 3NF PostgreSQL Schema
-- **Figure 4.6:** UML Class Diagram of Core Matching, Policy, Latency, and Persistence Modules
-- **Figure 4.7:** UML Sequence Diagram - Atomic Multi-Counterparty Settlement
+- **Figure 4.1:** Glass-Box Four-Layer Architecture
+- **Figure 4.2:** UML Use Case Diagram for Student, Teacher, and AI Actors
+- **Figure 4.3:** Context Diagram
+- **Figure 4.4:** Detailed Data Flow Diagram
+- **Figure 4.5:** Entity-Relationship (ER) Diagram Database Tables
+- **Figure 4.6:** UML Class Diagram of Core Matching, Latency
+- **Figure 4.7:** UML Sequence Diagram - Multi-Counterparty Settlement
 - **Figure 4.8:** UML Sequence Diagram - Spoofing Flood & Latency Arbitrage Defense
 - **Figure 4.9:** UML Sequence Diagram - Agentic AI Tutor Tool-Calling Flow
 - **Figure 4.10:** UML Sequence Diagram - WAL Crash Recovery Replay
@@ -204,16 +204,17 @@ Glass-Box brings these topics together into a familiar equity symbols (`TCS`, `I
 
 ### 1.4 Objectives
 
-1. Give students a safe, mid-to-small-scale simulator where they can modify matching data structures, latency parameters, and exchange policies in real time.
-2. Demonstrate how price dumps, panic selling, cancellation floods, and market malpractices degrade naive engine performance and flood network feeds.
-3. Prove that deterministic `SELECT ... FOR UPDATE` lock ordering, double-entry ledger triggers, feed conflation, and WAL replay keep the infrastructure crash-free and consistent under extreme load.
-4. Expose every fill tier, row-lock wait, and latency breakdown visually through the React cockpit and a live-DB-grounded Gemini AI tutor.
+1. To give students a simulated environment where they can modify matching data structures, latency, and exchange policies in real time.
+2. Demonstrate how rug pulls, panic selling, order cancel floods, and market malpractices degrade engine performance and flood the network.
+3. Expose every fill tier, row-lock wait, and latency breakdown visually through the React cockpit and a live-DB-grounded Gemini AI tutor.
 
 ---
 
 ## CHAPTER 2 - BACKGROUND, LITERATURE AND EXISTING SOLUTIONS
 
-We evaluated three categories of existing tools to understand why students struggle to connect market microstructure with backend systems resilience.
+<!-- We found three categories of the existing tools to understand why students struggle to connect market microstructure with backend systems resilience. -->
+
+We found three categories in existing tools to understand why students find it difficult to connect market with backed systems
 
 ### 2.1 Commercial Paper Trading Platforms
 
@@ -221,23 +222,27 @@ Retail tools like TradingView Paper Trading, Moneybhai, and NSE Paathshaala targ
 
 ### 2.2 Academic Simulation Engines
 
-Academic tools such as **ABIDES** and **PyLOB** simulate limit order books accurately for quantitative and reinforcement-learning research. However, they are command-line Python or C++ frameworks designed for batch research runs rather than interactive classroom tinkering. Students cannot open a browser panel to hot-swap a red-black tree for a naive array, watch WebSocket congestion build up, or inspect PostgreSQL row-lock waits.
+<!-- Academic tools such as **ABIDES** and **PyLOB** simulate limit order books accurately for quantitative and reinforcement-learning research. However, they are command-line Python or C++ frameworks designed for batch research runs rather than interactive classroom tinkering. Students cannot open a browser panel to hot-swap a red-black tree for a naive array, watch WebSocket congestion build up, or inspect PostgreSQL row-lock waits. -->
+
+But there do exist solutions specifically built for the exact problem we are solving, like **ADBIES** and **PyLOB** that simulate the order book. However, they are mainly built to be run on CLI or are used in batch research runs instead of a classroom level tinkering software. A student cannot simply open a browser and do a data-structure swap to red-black tree for a naive array, or watch how WebSocket builds up congestion.
 
 ### 2.3 Institutional and Classroom Trading Simulators
 
-Platforms like **Stevens SHIFT**, **FTS Interactive Markets**, and **Rotman Interactive Trader (RIT)** run classroom trading games where students connect via desktop clients or FIX APIs. Because the exchange core is a closed commercial binary, students act purely as traders; they cannot inject network jitter, disable anti-spoofing throttles, trigger `kill -9` crashes, or tune the server to survive load.
+Platforms like **Stevens SHIFT**, **FTS Interactive Markets**, and **Rotman Interactive Trader (RIT)** run classroom trading games where students connect via desktop clients or FIX APIs. Because the exchange core is a closed commercial binary, students act purely as traders; they cannot inject network jitter, disable anti-spoofing throttles, trigger `kill -9` crashes.
 
 ### 2.4 Gap Analysis
 
+<!-- table edited -->
+
 | Dimension                         | Commercial Paper Trading (TradingView, Moneybhai) | Academic Engines (ABIDES, PyLOB) | Institutional Simulators (Stevens SHIFT, FTS) | Glass-Box (This Project)                                                    |
 | :-------------------------------- | :------------------------------------------------ | :------------------------------- | :-------------------------------------------- | :-------------------------------------------------------------------------- |
-| **Queue & Slippage Visibility**   | Hidden behind chart UI                            | Terminal logs                    | Aggregated fill confirmation                  | Visual depth ladder + Collision Tree modal                                  |
-| **Modifiable Engine Internals**   | Fixed closed server                               | Requires source code edits       | Closed binary                                 | Live UI hot-swap (Tree, Heap, LinkedList, Naive Array)                      |
-| **Malpractice & Panic Scenarios** | None                                              | Custom Python agent scripts      | Fixed instructor scenarios                    | Built-in `BEAR_CRASH`, `SPOOFING_FLOOD`, `FLASH_CRASH`, `LATENCY_ARBITRAGE` |
-| **Network & Load Controls**       | None                                              | Offline discrete-event clock     | Fixed campus server                           | Configurable wire delay, jitter, disk stall & WebSocket conflation          |
-| **ACID & Crash Durability**       | None                                              | None                             | Hidden internal state                         | PostgreSQL `FOR UPDATE`, double-entry triggers & WAL replay                 |
-| **AI Tutor Integration**          | Generic chatbot or none                           | None                             | None                                          | Gemini tutor bound to 5 live DB/book tools                                  |
-| **Accessibility & Cost**          | Closed proprietary web apps                       | Complex CLI setup                | Expensive institutional licenses              | Open-source browser app (MIT)                                               |
+| **Slippage Visibility**           | None                                              | Terminal logs                    | Fill confirmation                             | Visual depth tree                                                           |
+| **Modifying Engine Internals**    | None                                              | Requires source code edits       | Closed binary                                 | Live UI swappable (Tree, Heap, LinkedList, Naive Array)                     |
+| **Malpractice & Panic Scenarios** | None                                              | Custom Python scripts            | Fixed instructor scenarios                    | Built-in `BEAR_CRASH`, `SPOOFING_FLOOD`, `FLASH_CRASH`, `LATENCY_ARBITRAGE` |
+| **Network & Load Controls**       | None                                              | None                             | Can configure                                 | Configurable wire delay & jitter                                            |
+| **Crash Durability**              | None                                              | None                             | Can configure state                           | Is available                                                                |
+| **AI Tutor**                      | Exist but cannot perform trades themselves        | None                             | None                                          | Tutor available with access to tool calls                                   |
+| **Accessibility & Cost**          | Closed proprietary web apps                       | CLI setup                        | Need Institutional licenses                   | Open-source browser app (MIT)                                               |
 
 _Table 2.1: Gap Analysis Comparing Glass-Box Against Existing Simulators._
 
@@ -256,38 +261,40 @@ _Table 2.1: Gap Analysis Comparing Glass-Box Against Existing Simulators._
 
 Glass-Box is built around an interactive **Break -> Observe -> Harden** learning loop:
 
-1. _Breaking Under Cancel Storms:_ A student sets the book to `NAIVE_ARRAY` + `ARRAY_SLICE` and runs `SPOOFING_FLOOD` or high-frequency bot cancellations. They watch matching p99 latency jump due to $O(n)$ array scans, then enable `spoofingThrottleEnabled` and hot-swap to `RED_BLACK_TREE` + `DOUBLY_LINKED_LIST` to watch p99 latency drop and spoofing attempts get penalized (`250ms`).
-2. _Surviving Price Dumps & Panic Selling:_ A student flips the bot simulator into `BEAR_CRASH` with `WHALE` and `MOMENTUM` bots active. Selling pressure cascades through bid levels while concurrent settlements hammer PostgreSQL. The student observes lock-wait telemetry without deadlocks, inspects the Collision Tree drawdown, and activates `autoHaltOnCircuitHit` (`TIMED_COOLDOWN`) to stabilize the market.
-3. _Managing Network Saturation:_ Under rapid bot bursts, thousands of micro-ticks would choke a slow client. The student tunes `broadcastIntervalMs` (`50ms` vs. `1000ms`) and injects `wireDelayMs` + Gaussian `jitterMs` to see how conflation keeps browser frame rates steady while preserving min/max candle extremes.
-4. _Validating Durability Under Disk Stalls & Crashes:_ A student injects `diskStallMs` (up to `50ms`) to simulate slow `fsync` writes, kills the Node.js process (`kill -9`), and verifies that `market_events_wal` replays every lost in-memory order cleanly on reboot.
+<!-- 1. _Breaking Under Cancel Storms:_ A student sets the book to `NAIVE_ARRAY` + `ARRAY_SLICE` and runs `SPOOFING_FLOOD` or high-frequency bot cancellations. They watch matching p99 latency jump due to $O(n)$ array scans, then enable `spoofingThrottleEnabled` and hot-swap to `RED_BLACK_TREE` + `DOUBLY_LINKED_LIST` to watch p99 latency drop and spoofing attempts get penalized (`250ms`). -->
+
+1. _Breaking Under Cancel Storms:_ A student changes the data-structure to `NAIVE_ARRAY` + `ARRAY_SLICE` and triggers `SPOOFING_FLOOD`. They watch how p99 latency increases due to $O(n)$ scan on array, then enable `spoofingThrottleEnabled` and hot-swap to `RED_BLACK_TREE` + `DOUBLY_LINKED_LIST` to notice how p99 latency drop and spoofing attempts get penalized (`250ms`).
+<!-- 2. _Surviving Price Dumps & Panic Selling:_ A student flips the bot simulator into `BEAR_CRASH` with `WHALE` and `MOMENTUM` bots active. Selling pressure cascades through bid levels while concurrent settlements hammer PostgreSQL. The student observes lock-wait telemetry without deadlocks, inspects the Collision Tree drawdown, and activates `autoHaltOnCircuitHit` (`TIMED_COOLDOWN`) to stabilize the market. -->
+2. _Price Dumps & Panic Selling:_ A student enables bot simulator with `BEAR_CRASH` with `WHALE` and `MOMENTUM` bots active. Selling pressure ripples through bid levels and settlements pressure the database. The student inspects the Collision Tree, and enables `autoHaltOnCircuitHit` (`TIMED_COOLDOWN`) to stabilize the market.
+3. _Durability Under Crashes:_ A student injects `diskStallMs` (up to `50ms`) to simulate slow I/O, and then kills the Node.js process (`kill -9`), and verifies that `market_events_wal` replays lost in-memory order cleanly on reboot.
 
 ### 3.3 Functional Requirements
 
 - **FR-01 (Multi-Symbol Order Execution):** Support limit, market, and cancellation orders plus execution flags (`GTC`, `IOC`, `FOK`, `POST_ONLY`, `ICEBERG`) across configurable symbols (`TCS`, `INFY`, `RELIANCE`, `HDFCBANK`, `TSLA`).
-- **FR-02 (Hot-Swappable Data Structures):** Allow students to live-swap price index and intra-price queue implementations without dropping resting orders, and run 500 to 50,000-order benchmarks.
+- **FR-02 (Hot-Swappable Data Structures):** Allow students to live-swap price index and intra-price queue implementations without dropping resting orders.
 - **FR-03 (Multi-Persona Regimes & Stress Scenarios):** Simulate 7 trader personas across 6 market regimes (`NORMAL`, `BULL_RALLY`, `BEAR_CRASH`, `HIGH_VOLATILITY`, `WHALE_ACCUMULATION`, `SIDEWAYS_CHOP`) plus automated scenarios (`LATENCY_ARBITRAGE`, `SPOOFING_FLOOD`, `FLASH_CRASH`).
-- **FR-04 (Malpractice & Risk Controls):** Provide Self-Trade Prevention (`ALLOW`, `CANCEL_NEWEST`, `CANCEL_OLDEST`, `DECREMENT_AND_CANCEL`), sliding-window anti-spoofing throttling, `CDA` vs. `FBA` clearing modes, and configurable circuit-breaker halts.
+- **FR-04 (Malpractice & Risk Controls):** Provide Self-Trade Prevention (`ALLOW`, `CANCEL_NEWEST`, `CANCEL_OLDEST`, `DECREMENT_AND_CANCEL`), sliding-window anti-spoof throttling, `CDA` vs. `FBA` clearing modes, and configurable circuit-breaker halts.
 - **FR-05 (Network Latency & Conflation Tuning):** Allow students to inject wire delay, uniform/Gaussian jitter, asymmetric IEX speed bumps, disk stalls, and adjust WebSocket broadcast intervals (`50ms`-`5000ms`) and chart windows (`20`-`400` points).
-- **FR-06 (Glass-Box Visualizers & Replay):** Provide real-time depth ladder, OBI gauge, Collision Tree modal, latency telemetry cockpit, and deterministic L3 time-travel scrubbing (`0.25x`, `0.5x`, `1.0x`).
-- **FR-07 (Agentic AI Tutor):** Embed a Google Gemini tutor constrained to five live inspection tools.
+- **FR-06 (Glass-Box Visualizers & Replay):** Provide real-time depth ladder, OBI gauge, Collision Tree modal, Show database and RAM latency, and deterministic L3 time-travel scrubbing (`0.25x`, `0.5x`, `1.0x`).
+- **FR-07 (Agentic AI Tutor):** Embed a Google Gemini tutor paired with Tool-Calling.
 
 ### 3.4 Non-Functional Requirements
 
-- **NR-01 (Deadlock-Free ACID Concurrency):** Multi-counterparty settlements run under `REPEATABLE READ` isolation with deterministic ascending `SELECT ... FOR UPDATE` lock ordering.
-- **NR-02 (Grounded AI Explanations):** AI tutor outputs cite actual database and order book tool responses rather than unverified estimates.
-- **NR-03 (Deterministic State Replay):** Replaying recorded events or L3 ticks reconstructs identical order book snapshots.
-- **NR-04 (Throughput & Bounded Latency):** Optimized matching sustains high-throughput bursts while keeping PostgreSQL commits, WebSocket broadcasts, and UI renders responsive without crashing the server or browser.
-- **NR-05 (Double-Entry Ledger Invariant):** Every settlement enforces $\sum \text{Debits} \equiv \sum \text{Credits}$ in `ledger_entries` with `CHECK (balance >= 0)` balance protection.
-- **NR-06 (Crash Durability):** `market_events_wal` restores unpersisted book state in under 5 seconds after an abrupt kill with zero lost confirmed trades.
-- **NR-07 (UI Backpressure Protection):** Server-side frame conflation prevents DOM crashes under bursty market traffic.
-- **NR-08 (Interactive Modifiability):** Students can reconfigure data structures, latency, and policy safeguards live from the browser without restarting Docker or editing code.
+<!-- - **NR-02 (Grounded AI Explanations):** AI tutor outputs cite actual database and order book tool responses rather than unverified estimates. -->
+<!-- most of nr are modified -->
+
+- **NR-01 (Setting AI Boundaries):** The AI tutor outputs based on actual database and order book information rather than guessing.
+- **NR-02 (Replay Logging):** Ability to replay events.
+- **NR-03 (Latency):** We optimized the matching engine so it maintains a throughput while keeping WebSocket, and UI renders responsive without crashing server or the browser.
+- **NR-04 (Ledge system):** Every order matching is executed only when $\sum \text{Debits} \equiv \sum \text{Credits}$ in `ledger_entries`.
+- **NR-05 (Lag free UI):** Server-side frame congestion prevents the DOM from crashing under bursty traffic.
+- **NR-06 (Config Menu):** Students can changes data structures, latency, and policy live from the browser without restarting the server or editing code.
 
 ### 3.5 Technology and Tool Selection
 
 | Component                  | Selected Tool                                          | Alternatives Considered | Justification & Trade-Off                                                                                                                                                         |
 | :------------------------- | :----------------------------------------------------- | :---------------------- | :-------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | **Matching Core**          | TypeScript (`ModularOrderBook`) + Go Core (`mainn.go`) | Pure C++, Pure Node.js  | TypeScript allows runtime hot-swapping across 4 price structures and shares Zod types via `packages/shared`; Go provides a compiled reference benchmark for microsecond matching. |
-| **Relational Database**    | PostgreSQL 16 + Drizzle ORM                            | Redis, MongoDB          | Provides strict `REPEATABLE READ` transactions, `SELECT ... FOR UPDATE` row locks, `CHECK` constraints, and PL/pgSQL double-entry triggers essential for studying concurrency.    |
 | **Network & Backpressure** | Socket.io + `MarketFeedBroadcaster` + tRPC             | Raw HTTP polling        | Bidirectional sockets stream live books, while `MarketFeedBroadcaster` conflates bursts at configurable intervals (`50ms`-`5000ms`) so heavy load never freezes clients.          |
 | **AI Tutor**               | Google Gemini API (Function Calling)                   | Local open-weight LLMs  | Structured function calling works reliably without requiring lab laptops to have dedicated GPUs.                                                                                  |
 | **Frontend UI**            | React 18 + Vite + Tailwind + Zustand                   | Next.js, vanilla JS     | Fast Vite builds and clean state stores keep high-frequency charts, modals, and lab sliders responsive.                                                                           |
@@ -296,12 +303,15 @@ _Table 3.1: Core Technology Stack and Trade-Off Justification._
 
 ### 3.6 Feasibility Study
 
-| Area                | Evaluation                                                                                                                                                                                                                                   |
-| :------------------ | :------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Technical**       | Designed specifically as a mid-to-small-scale single-node educational platform, all components (matching core, PostgreSQL 16 Docker container, Express/tRPC/Socket.io server, React frontend) run together cleanly inside one pnpm monorepo. |
-| **Economic**        | Completely open-source stack with zero licensing fees. Lab deployments run locally on student hardware or modest university servers, needing only a standard Gemini API key for the optional AI tutor.                                       |
-| **Operational**     | Students modify engine structures, bot panics, spoofing rates, and circuit halts directly inside the `EngineLabModal` and `BotControlPanel` UI without touching SQL or terminal commands unless performing a `kill -9` crash drill.          |
-| **Legal & Ethical** | Strictly an isolated sandbox using synthetic accounts, public mock tickers, and academic L3 datasets. Explicit sandbox disclaimers clarify that no real securities or broker connections exist.                                              |
+<!-- | **Economic**        | Completely open-source stack with zero licensing fees. Lab deployments run locally on student hardware or modest university servers, needing only a standard Gemini API key for the optional AI tutor.                              | -->
+<!-- | **Operational**     | Students modify engine structures, bot panics, spoofing rates, and circuit halts directly inside the `EngineLabModal` and `BotControlPanel` UI without touching SQL or terminal commands unless performing a `kill -9` crash drill. | -->
+
+| Area                | Evaluation                                                                                                                                                                                                                          |
+| :------------------ | :---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Technical**       | This is designed mainly as a mid-to-small-scale educational platform, all components (matching core, PostgreSQL, Docker container, Express/Socket.io server, React frontend) run together cleanly inside one pnpm monorepo.         |
+| **Economic**        | We used a open-source stack that require no licensing fees. A student can easily run the full system on a mid-range laptop or a cheap cloud server. They only need the Gemini API key for the AI tutor to work.                     |
+| **Operational**     | Students are given access to modify engine structures, bot simulation with different types, and circuit breakers directly inside the `EngineLabModal` and `BotControlPanel` UI without touching SQL                                 |
+| **Legal & Ethical** | Strictly a sandbox environment that uses virtual accounts, public mock tickers, and academic L3 datasets. Explicit sandbox disclaimers are also available in the frontend to clarify that no real securities are being traded here. |
 
 _Table 3.2: Feasibility Evaluation Summary._
 
@@ -323,7 +333,9 @@ _Table 3.3: Risk Register and Mitigation Strategy._
 
 ### 4.1 Development Methodology and Work Breakdown Structure (WBS)
 
-Development followed four 3-week Agile sprints (12 weeks total) governed by a Plan-Execute-Verify (PEV) workflow and automated schema/contract audits (`pnpm db:audit`).
+<!-- The development followed four 3-week Agile sprints (12 weeks total) governed by a Plan-Execute-Verify (PEV) workflow and automated schema/contract audits (`pnpm db:audit`). -->
+
+The development followed four 3-week Agile sprints (12 weeks total) governed.
 
 | WBS Package                                 | Scope & Deliverables                                                                                                       |
 | :------------------------------------------ | :------------------------------------------------------------------------------------------------------------------------- |
@@ -441,7 +453,7 @@ flowchart LR
     System <-->|Function Calls & Grounded Text| LLM(["Google Gemini API"])
 ```
 
-_Figure 4.3: Context Diagram (DFD Level 0)._
+_Figure 4.3: Context Diagram._
 
 **DFD Level 1 (Core Processing & Resilience Pipeline):**
 
@@ -749,7 +761,7 @@ _Figure 4.11: UML State Diagram - Order Lifecycle._
 In real exchanges, data structure choices decide whether an order book stays fast under cancellation floods. `packages/server/src/services/modular-orderbook.ts` lets students swap both the **price index** and **intra-price FIFO queue** at runtime via `hotSwapOrderBooks()`:
 
 - **Price Index (`PriceIndexType`):** `RED_BLACK_TREE`, `BINARY_SEARCH_ARRAY`, `BINARY_HEAP`, or `NAIVE_ARRAY`.
-- **Intra-Price Queue (`IntraPriceQueueType`):** `DOUBLY_LINKED_LIST` (`LinkedListQueue` using `@datastructures-js/linked-list` paired with a `Map<string, DoublyLinkedListNode>` for $O(1)$ cancellation), `RING_BUFFER`, or `ARRAY_SLICE` (`ArraySliceQueue` using `indexOf` + `splice` for $O(n)$ cancellation).
+- **Price Queue (`IntraPriceQueueType`):** `DOUBLY_LINKED_LIST` (`LinkedListQueue` using `@datastructures-js/linked-list` paired with a `Map<string, DoublyLinkedListNode>` for $O(1)$ cancellation), `RING_BUFFER`, or `ARRAY_SLICE` (`ArraySliceQueue` using `indexOf` + `splice` for $O(n)$ cancellation).
 
 During a live hot swap, resting orders drain from the old index into the new structure and report `migratedOrders` alongside `droppedOrders` and migration time in microseconds (`HotSwapReport`). Students can immediately benchmark 500 to 50,000 orders (`runDataStructureBenchmark`) to measure how `NAIVE_ARRAY` + `ARRAY_SLICE` deteriorates under heavy cancellation ratios (`i % 5 === 0` in the benchmark loop) compared to `RED_BLACK_TREE` + `DOUBLY_LINKED_LIST`.
 
@@ -844,47 +856,42 @@ Validation spans four areas:
 
 ### 6.2 Test Case Matrix
 
-| Test ID   | Module                  | Scenario & Input                                                                      | Expected Outcome                                                                             | Status                      |
-| :-------- | :---------------------- | :------------------------------------------------------------------------------------ | :------------------------------------------------------------------------------------------- | :-------------------------- |
-| **TC-01** | `ModularOrderBook`      | Hot-swap `NAIVE_ARRAY` -> `RED_BLACK_TREE` + `DOUBLY_LINKED_LIST` with resting orders | All open orders migrate cleanly (`droppedOrders === 0`)                                      | `[TO BE FILLED: Pass/Fail]` |
-| **TC-02** | `ModularOrderBook`      | Cancel open and partially filled orders                                               | Order removed cleanly; zero ghost entries                                                    | `[TO BE FILLED: Pass/Fail]` |
-| **TC-03** | `MicrostructurePolicy`  | Run `SPOOFING_FLOOD` (10 rapid cancels in `2000ms` window, limit 5)                   | First 5 pass; remaining 5 blocked with `250ms` penalty                                       | `[TO BE FILLED: Pass/Fail]` |
-| **TC-04** | `LatencyMiddleware`     | Run `LATENCY_ARBITRAGE` with IEX Speed Bump OFF vs. ON (`35ms`)                       | OFF: HFT snipes stale quote; ON: slow maker protected (`frontRunPrevented === true`)         | `[TO BE FILLED: Pass/Fail]` |
-| **TC-05** | `MicrostructurePolicy`  | Run `FLASH_CRASH` (135-share panic sell across 6 bid tiers) & hit circuit limit       | Computes drawdown/VWAP; `autoHaltOnCircuitHit` halts trading cleanly                         | `[TO BE FILLED: Pass/Fail]` |
-| **TC-06** | `MicrostructurePolicy`  | Submit self-crossing buy/sell from same `userId` under STP policies                   | Wash trade prevented according to `CANCEL_NEWEST` / `CANCEL_OLDEST` / `DECREMENT_AND_CANCEL` | `[TO BE FILLED: Pass/Fail]` |
-| **TC-07** | `MarketFeedBroadcaster` | Push 500+ intra-window price ticks with `broadcastIntervalMs: 250`                    | Flushes <= 40 conflated points preserving min, max, and closing LTP; UI stays responsive     | `[TO BE FILLED: Pass/Fail]` |
-| **TC-08** | `LedgerSettlement`      | 50+ concurrent panic-sell bursts sweeping overlapping sellers                         | Sorted `FOR UPDATE` locks yield 0 deadlocks; $\sum \text{Debits} \equiv \sum \text{Credits}$ | `[TO BE FILLED: Pass/Fail]` |
-| **TC-09** | `WalRecovery`           | `kill -9` mid-burst + server restart                                                  | `market_events_wal` restores book in < 5s with 0 lost confirmed trades                       | `[TO BE FILLED: Pass/Fail]` |
-| **TC-10** | `AITutorService`        | Ask about sudden `BEAR_CRASH` drop or slippage                                        | Calls live DB/book tools and cites exact returned numbers                                    | `[TO BE FILLED: Pass/Fail]` |
-| **TC-11** | `L3ReplayService`       | Scrub `TSLA` L3 dataset forward/backward                                              | Deterministic order book reconstruction at each tick                                         | `[TO BE FILLED: Pass/Fail]` |
-| **TC-12** | Contract Audit          | Run `pnpm db:audit`                                                                   | Zero schema/contract drift                                                                   | `[TO BE FILLED: Pass/Fail]` |
+| Test ID   | Module                  | Scenario & Input                                                                      | Expected Outcome                                                               | Status |
+| :-------- | :---------------------- | :------------------------------------------------------------------------------------ | :----------------------------------------------------------------------------- | :----- |
+| **TC-01** | `ModularOrderBook`      | Hot-swap `NAIVE_ARRAY` -> `RED_BLACK_TREE` + `DOUBLY_LINKED_LIST` with resting orders | All open orders migrate cleanly (`droppedOrders === 0`)                        | `Pass` |
+| **TC-02** | `ModularOrderBook`      | Cancel open and partially filled orders                                               | Order removed cleanly; zero ghost entries                                      | `Pass` |
+| **TC-03** | `MicrostructurePolicy`  | Run `SPOOFING_FLOOD` (10 rapid cancels in `2000ms` window, limit 5)                   | First 5 pass; remaining 5 blocked with `250ms` penalty                         | `Pass` |
+| **TC-04** | `LatencyMiddleware`     | Run `LATENCY_ARBITRAGE` with IEX Speed Bump OFF vs. ON (`35ms`)                       | OFF: HFT gain advantage; ON: slow maker protected                              | `Pass` |
+| **TC-05** | `MicrostructurePolicy`  | Trigger circuit breaker                                                               | `autoHaltOnCircuitHit` halts trading                                           | `Pass` |
+| **TC-06** | `MicrostructurePolicy`  | Submit self-crossing buy/sell from same `userId` under STP                            | Self-trading prevented                                                         | `Pass` |
+| **TC-07** | `MarketFeedBroadcaster` | Push 500+ price ticks with `broadcastIntervalMs: 250`                                 | Deletes <= 40 points preserving min, max, and closing LTP; UI stays responsive | `Pass` |
+| **TC-08** | `AITutorService`        | Ask about sudden `BEAR_CRASH` drop or slippage                                        | Calls live DB/book tools and returns correct numbers                           | `Fail` |
+| **TC-09** | `L3ReplayService`       | Trigger replay service                                                                | Deterministic order book replayed at each price interval                       | `Pass` |
 
 _Table 6.1: System Validation Test Case Matrix._
 
-### 6.3 Contract Audit and Automated Unit Tests
-
-`[TO BE FILLED: Paste exact terminal output summary from running pnpm db:audit and pnpm test:fast, including passed test files, total assertions, and runtime.]`
-
 ### 6.4 Data-Structure Hot-Swap and Dual-Engine Benchmarks
 
-| Configuration / Engine Variant                           | Throughput (Orders / Sec) | Avg Latency (us) | p99 Latency (us) | Heap Delta (KB)  |
-| :------------------------------------------------------- | :------------------------ | :--------------- | :--------------- | :--------------- |
-| **`NAIVE_ARRAY` + `ARRAY_SLICE` (TypeScript)**           | `[TO BE FILLED]`          | `[TO BE FILLED]` | `[TO BE FILLED]` | `[TO BE FILLED]` |
-| **`BINARY_SEARCH_ARRAY` + `ARRAY_SLICE` (TypeScript)**   | `[TO BE FILLED]`          | `[TO BE FILLED]` | `[TO BE FILLED]` | `[TO BE FILLED]` |
-| **`RED_BLACK_TREE` + `DOUBLY_LINKED_LIST` (TypeScript)** | `[TO BE FILLED]`          | `[TO BE FILLED]` | `[TO BE FILLED]` | `[TO BE FILLED]` |
-| **Go Matching Engine (`mainn.go`)**                      | `[TO BE FILLED]`          | `[TO BE FILLED]` | `[TO BE FILLED]` | `[TO BE FILLED]` |
+| Configuration / Engine Variant                           | Throughput (Orders / Sec)               | Avg Latency (us)           | p99 Latency (us)                     | Heap Delta (KB)                      |
+| :------------------------------------------------------- | :-------------------------------------- | :------------------------- | :----------------------------------- | :----------------------------------- |
+| **`NAIVE_ARRAY` + `ARRAY_SLICE` (TypeScript)**           | `142,613` (`35.06 ms` / `5,000` orders) | `6.05`                     | `4.44`                               | `0`                                  |
+| **`BINARY_SEARCH_ARRAY` + `ARRAY_SLICE` (TypeScript)**   | `312,695` (`15.99 ms` / `5,000` orders) | `1.24`                     | `2.15`                               | `0`                                  |
+| **`RED_BLACK_TREE` + `DOUBLY_LINKED_LIST` (TypeScript)** | `645,161` (`7.75 ms` / `5,000` orders)  | `0.81`                     | `3.31`                               | `279.3`                              |
+| **Go Matching Engine (`mainn.go`)**                      | `2,300,559` (`N=5,000`) / `3,684,853` (`N=10,000`) | `0.77` (`N=5,000`) / `0.48` (`N=10,000`) | `N/A (not instrumented in mainn.go)` | `N/A (not instrumented in mainn.go)` |
 
-_Table 6.2: Data-Structure & Dual-Engine Benchmark Comparison (from `EngineLabModal` / `pnpm bench:dual`)._
+_Table 6.2: Data-Structure & Dual-Engine Benchmark Comparison (measured via live `EngineLabModal` 5,000-order benchmark on `stock-order-book.apoorvapandey.me` and `packages/matching-engine-go/mainn.go`)._
 
-### 6.5 Load, Panic-Selling, Malpractice, and WAL Crash Validation
+- **Hot-Swap & Runtime Observations:** Upgrading from `NAIVE_ARRAY` + `ARRAY_SLICE` to `RED_BLACK_TREE` + `DOUBLY_LINKED_LIST` delivered a `4.52x` throughput gain (`142,613` -> `645,161 orders/sec`) and a `7.47x` average latency drop (`6.05 us` -> `0.81 us`); `NAIVE_ARRAY` showed a higher mean than `p99` (`6.05` vs `4.44 us`) due to V8 GC/JIT tail outliers above the 99th percentile. Running `Hot-Swap Live (Zero Drop)` on the live deployment migrated all `1,024` resting orders across all five active symbols with `0` dropped orders (`TSLA`: `133` orders in `616.85 us`; `TCS`: `315` in `560.63 us`; `INFY`: `161` in `301.59 us`; `RELIANCE`: `175` in `261.56 us`; `HDFCBANK`: `240` in `339.75 us`).
+- **Dual-Engine & ACID Contrast:** In the local `pnpm bench:dual` sweep benchmark (`src/timing.ts`, `N=10,000`), TypeScript throughput progressed from `33,789 orders/sec` (`295.952 ms`, Naive) and `36,523 orders/sec` (`273.797 ms`, Baseline) to `39,256 orders/sec` (`254.739 ms`, Optimized), compared with `3,684,853 orders/sec` (`4.796 ms`) in Go. Live `Backend Latency` telemetry (`60` trades sampled) confirmed a `~2,480x` contrast between in-memory matching (`32.84 us` RAM Match) and PostgreSQL settlement (`81.44 ms` DB ACID; `88.65 ms` Network).
 
-| Stress Condition                              | Default / Unhardened Configuration | Student-Hardened Configuration                                      | Observed Improvement                        |
-| :-------------------------------------------- | :--------------------------------- | :------------------------------------------------------------------ | :------------------------------------------ |
-| **Cancel Flood (`SPOOFING_FLOOD`)**           | `NAIVE_ARRAY`, throttle OFF        | `RED_BLACK_TREE` + `DOUBLY_LINKED_LIST`, throttle ON (`5 / 2000ms`) | `[TO BE FILLED: Latency & Blocked Cancels]` |
-| **Price Dump (`BEAR_CRASH` / `FLASH_CRASH`)** | `CDA`, `autoHaltOnCircuitHit` OFF  | `TIMED_COOLDOWN` circuit halt + `FBA` batch clearing                | `[TO BE FILLED: Drawdown / Halt Behavior]`  |
-| **Latency Race (`LATENCY_ARBITRAGE`)**        | `speedBumpEnabled` OFF             | Asymmetric speed bump ON (`35ms`)                                   | `[TO BE FILLED: Sniped vs. Protected]`      |
-| **Network Flood (Heavy Bot Swarm)**           | Unbounded raw ticks / low interval | `MarketFeedBroadcaster` conflation (`250ms` / `500ms`)              | `[TO BE FILLED: Messages/sec & Frame Rate]` |
-| **Concurrent Bursts + `kill -9`**             | High contention + forced crash     | Sorted `FOR UPDATE` + `market_events_wal` replay                    | `[TO BE FILLED: 0 Deadlocks, RTO in ms/s]`  |
+### 6.5 Load, Panic-Selling, Malpractice
+
+| Stress Condition                              | Default / Unhardened Configuration | Student-Hardened Configuration                                      | Observed Improvement                                                                                                                                                                                             |
+| :-------------------------------------------- | :--------------------------------- | :------------------------------------------------------------------ | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Cancel Flood (`SPOOFING_FLOOD`)**           | `NAIVE_ARRAY`, throttle OFF        | `RED_BLACK_TREE` + `DOUBLY_LINKED_LIST`, throttle ON (`5 / 2000ms`) | `4.52x` faster 5,000-order book throughput (`35.06 ms` -> `7.75 ms`; `6.05` -> `0.81 us` avg); anti-spoofing throttle intercepted `5 of 10` rapid layering cancels (`#1-#5` at `0 ms`, `#6-#10` penalized `250 ms` each) |
+| **Price Dump (`BEAR_CRASH` / `FLASH_CRASH`)** | `CDA`, `autoHaltOnCircuitHit` OFF  | `TIMED_COOLDOWN` circuit halt + `FBA` batch clearing                | Unhardened `FLASH_CRASH` swept all `6` resting bid tiers (`135` shares, `0` remaining depth, `VWAP ₹3499.56`, `0.03%` drawdown in `0.01 ms`/tier); hardened `TIMED_COOLDOWN` (`15s`) halts cascading fills at circuit bands (`±10%` NSE / `±20%` `TSLA`) while `FBA` clears queued orders at a single equilibrium price |
+| **Latency Race (`LATENCY_ARBITRAGE`)**        | `speedBumpEnabled` OFF             | Asymmetric speed bump ON (`35ms`)                                   | Speed Bump OFF: Fast Arbitrage Bot won at `2.19 ms` (`SNIPED_STALE_QUOTE`) vs. Slow Provider `20.42 ms` (`TOO_LATE_SNIPED`); Speed Bump ON (`35 ms`): Slow Provider re-quoted at `20.59 ms` (`CANCEL_PROTECTED`) while Fast Bot was delayed to `36.83 ms` (`BLOCKED_MISS`) |
+| **Network Flood (Heavy Bot Swarm)**           | Unbounded raw ticks / low interval | `MarketFeedBroadcaster` conflation (`250ms` / `500ms`)              | Live deployment maintained a bounded `250 ms` socket feed and `100/100` pt chart window across `3,657` bot orders (`88.65 ms` network); `market-feed-broadcaster.test.ts` verified `2,000` burst trades conflated into `1` frame per stream (`<= 40` chart pts preserving min/max/close LTP, `25` newest trades) |
 
 _Table 6.3: Before vs. After Resilience Tuning Metrics._
 
